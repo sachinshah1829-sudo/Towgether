@@ -157,10 +157,22 @@ h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
 #custom[open] summary::after{content:' ▴'}
 #pscore{text-align:center;font-weight:700;margin:4px 0}
 #pcan{display:block;width:min(100%,44vh);margin:8px auto;border:3px solid var(--ink);border-radius:14px;touch-action:none;background:#f4fbfa}
+#vbar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+#vbar span{flex:1;min-width:0;font-weight:700;font-size:.9rem;overflow-wrap:anywhere}
+#vbar button{min-height:44px;padding:6px 12px;border-radius:999px}
+#vbar button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+#pair{margin-top:14px;padding:10px 12px}
+#pair .row{margin:6px 0;align-items:center}#pair .row>button{flex:0 0 auto}#pair input{margin:0}
+#mycode{user-select:all;letter-spacing:2px}
+#ask{position:fixed;inset:0;z-index:5;background:#000a;display:grid;place-items:center;padding:20px}
+#ask>div{background:var(--panel);border:2px solid var(--ink);border-radius:18px;padding:18px;width:min(100%,360px);text-align:center;font-weight:700}
 </style>
 </head>
 <body>
 <main>
+<div id="vbar" hidden><span id="pstat"></span><button id="micBtn" aria-pressed="false">🎙️ Off</button><button id="spkBtn" aria-pressed="true">🔊 On</button></div>
+<audio id="voice" autoplay playsinline></audio>
+<div id="ask" role="dialog" hidden><div><p id="asktext"></p><div class="row"><button id="no">Decline</button><button class="pri" id="yes">Accept</button></div></div></div>
 <section id="home" class="on">
  <button id="theme"></button>
  <h1><svg width="46" height="44" viewBox="0 0 42 40" aria-hidden="true"><circle cx='15' cy='20' r='13' fill='#0f766e'/><circle cx='27' cy='20' r='13' fill='#b4457a' fill-opacity='.85'/></svg>Towgether</h1>
@@ -168,6 +180,13 @@ h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
  <div class="panel">
   <div class="field"><label for="name">Name</label><input id="name" maxlength="14" placeholder="Type your name" autocomplete="nickname"></div>
   <div class="field"><label for="join">Room</label><input id="join" maxlength="5" placeholder="Code" autocapitalize="characters"><button class="pri" id="joinBtn">Join</button></div>
+ </div>
+ <div class="panel" id="pair">
+  <div id="unpaired">
+   <div class="row"><span>Your pair code: <b id="mycode"></b></span><button id="mycopy">Copy</button></div>
+   <div class="row"><input id="pcode" maxlength="8" placeholder="Partner's code" aria-label="Partner's pair code" autocapitalize="characters"><button class="pri" id="pairBtn">Pair</button></div>
+  </div>
+  <div id="paired" class="row" hidden><b id="pname"></b><button id="unpair">Unpair</button></div>
  </div>
  <div class="search"><input id="q" type="search" placeholder="Search games" aria-label="Search games"><button id="find" aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button></div>
  <p id="none" hidden>No games found. Try another name.</p>
@@ -243,7 +262,7 @@ h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
  <div class="row" id="hopts"><label>Rounds<select id="rounds"><option>1<option selected>3<option>5<option>7<option>10</select></label></div>
  <div class="row"><label>Bot level<select id="bot"><option value="0">Easy<option value="1" selected>Medium<option value="2">Hard</select></label></div>
  </details>
- <div class="row stack"><button class="pri" id="create">Play with a friend</button><button id="solo">Play the bot</button></div>
+ <div class="row stack"><button class="pri" id="invite" hidden></button><button class="pri" id="create">Play with a friend</button><button id="solo">Play the bot</button></div>
  <button id="back">Back to games</button>
 </section>
 
@@ -340,7 +359,7 @@ function newGame(cfg,type=kind){
   G={m:Math.max(Date.now(),(G?.m||0)+1),r:1,cfg,finder:Math.random()<.5?'h':'g',...newRound(cfg.max),f:{h:0,g:0},win:null,type,res:{h:null,g:null},cells:Array(42).fill(''),log:[],hits:{h:[],g:[]},turn:Math.random()<.5?'h':'g',n:0};
   if(type==='t')G.target=cfg.lo+(Math.random()*(cfg.hi-cfg.lo+1)|0);
 }
-function send(extra){if(conn&&conn.open)conn.send({G,name:myName(),...extra})}
+function send(extra){if(conn&&conn.open)conn.send({G,name:myName(),lid:pid,...extra})}
 function merge(n){
   if(!G||n.m>G.m){G=n;mine.clear();drawn='';return}
   if(n.m<G.m)return;
@@ -1139,7 +1158,7 @@ function reset(){
   clearInterval(tick);clearTimeout(busy);busy=0;hm=0;zm=0;rm=0;stopLights();qm=0;stopShapes();dm=0;stopDarts();pm=0;stopPaint();mm=0;stopMatch();cardKey='';stopSwing();unpop();stopBot();const p=peer,c=conn;peer=null;conn=null;
   if(c?.open){try{c.send({bye:1})}catch(e){}}
   if(p)setTimeout(()=>p.destroy(),300);
-  G=null;bot=false;store.set('sa-room','');mine.clear();drawn='';oppName='Friend';say('');
+  G=null;bot=false;oppId=null;store.set('sa-room','');mine.clear();drawn='';oppName='Friend';say('');
 }
 function wire(c){
   conn=c;
@@ -1148,12 +1167,14 @@ function wire(c){
     if(conn!==c)return;lastSeen=Date.now();
     if(d.bye){
       unpop();clearInterval(tick);clearTimeout(busy);busy=0;hm=0;stopSwing();stopDarts();stopMatch();mm=0;stopPaint();pm=0;
+      oppId=null;
       if(me==='h'){conn=null;G=null;mine.clear();drawn='';show('room');say(oppName+' left. Your room is still open.')}
       else{const n=oppName;reset();show('home');say(n+' closed the room.')}
       return;
     }
     if(d.full){reset();show('home');say('That room already has two players.');return}
     if(d.name)oppName=String(d.name).slice(0,14);
+    if(d.lid)oppId=d.lid;
     if(d.pp||d.pt){paintData(d);return}
     if(d.tap&&me==='h'&&G&&d.tap.m===G.m)award('g',d.tap.r);
     if($('msg').textContent!=='Connected')say('Connected');
@@ -1226,6 +1247,136 @@ document.querySelectorAll('.leave').forEach(b=>b.onclick=()=>{
     if(!armed){b.textContent='Confirm?';armed=setTimeout(()=>{armed=0;b.textContent='Leave game'},2500);return}
     clearTimeout(armed);armed=0;b.textContent='Leave game';
   }reset();store.set('sa-room','');show('home');try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}});
+
+/* ---------- pairing, presence, invites, voice ---------- */
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',rand=n=>[...Array(n)].map(()=>ABC[Math.random()*ABC.length|0]).join('');
+const pid=store.get('sa-pid')||rand(8);store.set('sa-pid',pid);
+const PRE='towgether-u-';
+let pal=null;try{pal=JSON.parse(store.get('sa-pal'))}catch(e){}
+let lp=null,oppId=null,asked='',sentInv='',answer=null,askFrom='',mic=null,micBusy=false,out=null,callAt=0,inCall=null,inFrom='',spk=true;
+const outs={},seenAt={},hears={};
+const isOn=id=>Date.now()-(seenAt[id]||0)<9000;
+const target=()=>oppId||pal?.id;
+function put(id,msg){
+  if(!lp||!lp.open||!id)return;
+  let o=outs[id];
+  if(!o||(!o.c.open&&Date.now()-o.at>6000)||(o.c.open&&!isOn(id)&&Date.now()-o.at>10000)){
+    o?.c.close();
+    o=outs[id]={c:lp.connect(PRE+id,{reliable:true,serialization:'json'}),at:Date.now()};
+  }
+  const data={...msg,name:myName()};
+  if(o.c.open)o.c.send(data);else if(msg.t!=='hi')o.c.once('open',()=>o.c.send(data));
+}
+function savePal(p){pal=p;store.set('sa-pal',p?JSON.stringify(p):'');paintPal()}
+function closeAsk(){$('ask').hidden=true;answer=null;askFrom=''}
+function ask(from,text,fn){askFrom=from;answer=fn;$('asktext').textContent=text;$('ask').hidden=false;navigator.vibrate?.(200)}
+$('yes').onclick=()=>{const f=answer;if(f&&!needName())return;closeAsk();f?.(true)};
+$('no').onclick=()=>{const f=answer;closeAsk();f?.(false)};
+function paintPal(){
+  const on=pal&&isOn(pal.id),state=pal?(on?'🟢 ':'⚪ ')+pal.name+(on?' is online':' is offline'):'';
+  $('mycode').textContent=pid;$('unpaired').hidden=!!pal;$('paired').hidden=!pal;$('pname').textContent=state;
+  $('vbar').hidden=!pal&&!oppId;
+  $('pstat').textContent=oppId&&oppId!==pal?.id?'Voice with '+oppName:state;
+  $('invite').hidden=!pal;$('invite').disabled=!on;
+  if(pal)$('invite').textContent=on?'Invite '+pal.name:pal.name+' is offline';
+}
+function onMsg(id,d){
+  if(!d||typeof d.t!=='string')return;
+  const name=String(d.name||'Player').slice(0,14),mine_=pal&&pal.id===id;
+  seenAt[id]=Date.now();
+  if(d.t==='hi'){hears[id]=!!d.hear;if(mine_&&pal.name!==name)savePal({id,name})}
+  else if(d.t==='off'){seenAt[id]=0;if(askFrom===id)closeAsk()}
+  else if(d.t==='pair'){
+    if(mine_)return put(id,{t:'paired'});
+    ask(id,name+' wants to pair with you.'+(pal?' This replaces '+pal.name+'.':''),ok=>{
+      if(!ok)return put(id,{t:'nopair'});
+      if(pal)put(pal.id,{t:'unpair'});
+      savePal({id,name});put(id,{t:'paired'});
+    });
+  }
+  else if(d.t==='paired'&&asked===id){asked='';savePal({id,name});say('Paired with '+name+'.')}
+  else if(d.t==='nopair'&&asked===id){asked='';say(name+' declined pairing.')}
+  else if(mine_){
+    if(d.t==='unpair'){savePal(null);say(name+' unpaired.')}
+    else if(d.t==='inv'&&String(d.code).length===5){
+      ask(id,name+' invites you to play '+(NAMES[d.kind]||'a game')+'.'+(G?' Accepting leaves your current game.':''),ok=>{
+        if(!ok)return put(id,{t:'no'});
+        reset();show('room');$('code').textContent=d.code;say('Joining…');join(String(d.code));
+      });
+    }
+    else if(d.t==='cancel'&&askFrom===id){closeAsk();say(name+' cancelled the invite.')}
+    else if(d.t==='no'&&sentInv){sentInv='';reset();show('setup');say(name+' declined the invite.')}
+  }
+  paintPal();
+}
+function startLobby(){
+  const p=lp=new Peer(PRE+pid);
+  p.on('connection',c=>c.on('data',d=>onMsg(c.peer.slice(PRE.length),d)));
+  p.on('call',c=>{
+    const id=c.peer.slice(PRE.length);
+    if(id!==target())return c.close();
+    inCall?.close();inCall=c;inFrom='';c.answer();
+    c.on('stream',st=>{if(inCall!==c)return;inFrom=id;$('voice').srcObject=st;$('voice').muted=!spk;playVoice()});
+    c.on('close',()=>{if(inCall===c){inCall=null;inFrom=''}});
+  });
+  p.on('error',e=>{
+    if(e.type==='peer-unavailable'&&asked&&String(e.message).includes(asked)){asked='';say('They are not online. Ask them to open the game.')}
+    if(p.destroyed&&lp===p)setTimeout(startLobby,3000);
+  });
+}
+const playVoice=()=>$('voice').play()?.catch(()=>say('Tap anywhere to hear your partner.'));
+document.addEventListener('pointerdown',()=>{if($('voice').srcObject&&$('voice').paused)playVoice()});
+function hangUp(){out?.close();out=null}
+function talk(){
+  const id=target();
+  if(inFrom&&inFrom!==id){inCall?.close();inCall=null;inFrom='';$('voice').srcObject=null}
+  if(!mic||!id||!lp?.open)return hangUp();
+  /* redial if the other side says it is not receiving us */
+  if(!out||out.peer!==PRE+id||(isOn(id)&&!hears[id]&&Date.now()-callAt>7000)){hangUp();out=lp.call(PRE+id,mic);callAt=Date.now()}
+}
+function paintMic(){$('micBtn').textContent=mic?'🎙️ On':'🎙️ Off';$('micBtn').setAttribute('aria-pressed',!!mic)}
+$('micBtn').onclick=async()=>{
+  if(micBusy)return;
+  if(mic){mic.getTracks().forEach(t=>t.stop());mic=null;hangUp()}
+  else{
+    micBusy=true;
+    try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});talk()}
+    catch(e){say('Mic blocked. Allow microphone access (the page needs https).')}
+    micBusy=false;
+  }
+  paintMic();
+};
+$('spkBtn').onclick=()=>{
+  spk=!spk;$('voice').muted=!spk;if(spk&&$('voice').srcObject)playVoice();
+  $('spkBtn').textContent=spk?'🔊 On':'🔇 Off';$('spkBtn').setAttribute('aria-pressed',spk);
+};
+$('mycopy').onclick=async()=>{await copy(pid);say('Pair code copied.')};
+$('pairBtn').onclick=()=>{
+  const id=$('pcode').value.toUpperCase().trim();
+  if(!needName())return;
+  if(id.length!==8||id===pid)return say('Enter your partner’s 8-character code.');
+  if(!lp?.open)return say('Still connecting. Try again in a moment.');
+  asked=id;put(id,{t:'pair'});say('Pair request sent…');
+};
+let unArmed=0;
+$('unpair').onclick=()=>{
+  if(!unArmed){$('unpair').textContent='Confirm?';unArmed=setTimeout(()=>{unArmed=0;$('unpair').textContent='Unpair'},2500);return}
+  clearTimeout(unArmed);unArmed=0;$('unpair').textContent='Unpair';put(pal.id,{t:'unpair'});savePal(null);
+};
+$('invite').onclick=()=>{
+  if(!needName()||!pal||!isOn(pal.id))return;
+  reset();show('room');const c=rand(5);host(c);sentInv=c;
+  put(pal.id,{t:'inv',code:c,kind});say('Invite sent to '+pal.name+'.');
+};
+function lobbyTick(){
+  if(lp?.disconnected&&!lp.destroyed)lp.reconnect();
+  if(sentInv&&(conn||!peer||code!==sentInv)){if(!conn)put(pal?.id,{t:'cancel'});sentInv=''}
+  for(const id of new Set([pal?.id,oppId]))if(id)put(id,{t:'hi',hear:inFrom===id});
+  talk();paintPal();
+}
+if(window.Peer){startLobby();setInterval(lobbyTick,3000)}
+addEventListener('pagehide',()=>{if(pal)put(pal.id,{t:'off'})});
+paintPal();
 
 /* opening an invite link fills in the code */
 const invite=location.hash.slice(1).toUpperCase();
