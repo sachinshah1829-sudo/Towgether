@@ -100,12 +100,30 @@ button:disabled{opacity:.45}
 #puck{transition:transform .9s cubic-bezier(.16,.84,.3,1);will-change:transform}
 #mallet{transform-origin:270px 420px;transition:transform .18s cubic-bezier(.5,0,.9,.6)}#mallet.swing{transform:rotate(-78deg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-#theme{position:absolute;right:0;top:0;width:44px;min-height:44px;padding:0}
-#home{position:relative}
-h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
+.home-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.home-top h1{margin:0;padding-right:0;font-size:clamp(1.5rem,7vw,2.2rem);min-width:0}
+.top-acts{display:flex;align-items:center;gap:8px;flex:none}
+#theme,#pairOpen{width:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:10px}
+#pairOpen{position:relative;border-width:1.5px;background:var(--st-bg,var(--panel));border-color:var(--st-bd,var(--line));color:var(--st-fg,var(--ivory));transition:background .15s,border-color .15s,color .15s,filter .15s,transform .08s}
+#pairOpen:hover{background:var(--st-bg,var(--panel));filter:brightness(.95)}
+#pairOpen .pdot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--st-dot,var(--muted));border:1.5px solid var(--panel)}
+#pairOpen[data-state="unpaired"] .pdot{background:transparent;border-color:var(--st-dot,var(--acc))}
+#pairOpen[data-state="pending"] .pdot{animation:pairPulse 1.1s ease-in-out infinite}
+@keyframes pairPulse{50%{opacity:.35;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){#pairOpen[data-state="pending"] .pdot{animation:none}}
+#pairOpen[data-state="online"],#pairBadge[data-state="online"]{--st-bg:#dcfce7;--st-bd:#16a34a;--st-fg:#15803d;--st-dot:#16a34a}
+#pairOpen[data-state="offline"],#pairBadge[data-state="offline"]{--st-bg:#f1f5f9;--st-bd:#94a3b8;--st-fg:#475569;--st-dot:#94a3b8}
+#pairOpen[data-state="unpaired"],#pairBadge[data-state="unpaired"]{--st-bg:#fff;--st-bd:#0f766e;--st-fg:#0f766e;--st-dot:#0f766e}
+#pairOpen[data-state="pending"],#pairBadge[data-state="pending"]{--st-bg:#fef3c7;--st-bd:#d97706;--st-fg:#b45309;--st-dot:#f59e0b}
+#pairOpen[data-state="error"],#pairBadge[data-state="error"]{--st-bg:#fee2e2;--st-bd:#dc2626;--st-fg:#b91c1c;--st-dot:#dc2626}
 :root[data-theme="dark"]{--bg:#0c1a19;--panel:#152a28;--ivory:#e6f4f2;--ink:#e6f4f2;--muted:#9dbcb8;--line:#2d4a47;--acc2:#ee8ab8;color-scheme:dark}
 [data-theme="dark"] button:not(.pri):not(.p):hover{filter:brightness(1.15)}
-[data-theme="dark"] button:not(.pri):not(.card):not(#four button):not(#board button):not(.star):not(#qpick button):hover{background:var(--panel)}
+[data-theme="dark"] button:not(.pri):not(.card):not(#four button):not(#board button):not(.star):not(#qpick button):not(#pairOpen):hover{background:var(--panel)}
+[data-theme="dark"] #pairOpen[data-state="online"],[data-theme="dark"] #pairBadge[data-state="online"]{--st-bg:#14532d99;--st-bd:#22c55e;--st-fg:#86efac;--st-dot:#4ade80}
+[data-theme="dark"] #pairOpen[data-state="offline"],[data-theme="dark"] #pairBadge[data-state="offline"]{--st-bg:#1e293b;--st-bd:#64748b;--st-fg:#cbd5e1;--st-dot:#64748b}
+[data-theme="dark"] #pairOpen[data-state="unpaired"],[data-theme="dark"] #pairBadge[data-state="unpaired"]{--st-bg:#152a28;--st-bd:#2dd4bf;--st-fg:#5eead4;--st-dot:#2dd4bf}
+[data-theme="dark"] #pairOpen[data-state="pending"],[data-theme="dark"] #pairBadge[data-state="pending"]{--st-bg:#78350f66;--st-bd:#f59e0b;--st-fg:#fcd34d;--st-dot:#fbbf24}
+[data-theme="dark"] #pairOpen[data-state="error"],[data-theme="dark"] #pairBadge[data-state="error"]{--st-bg:#7f1d1d66;--st-bd:#ef4444;--st-fg:#fca5a5;--st-dot:#f87171}
 [data-theme="dark"] .pri:hover{background:#0b5c56}
 [data-theme="dark"] .card small{color:var(--muted)}
 [data-theme="dark"] .bar{background:var(--line)}
@@ -161,10 +179,18 @@ h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
 #vbar span{flex:1;min-width:0;font-weight:700;font-size:.9rem;overflow-wrap:anywhere}
 #vbar button{min-height:44px;padding:6px 12px;border-radius:999px}
 #vbar button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
-#pair{margin-top:14px;padding:10px 12px}
-#pair .row{margin:6px 0;align-items:center}#pair .row>button{flex:0 0 auto}#pair input{margin:0}
+#pairModal{position:fixed;inset:0;z-index:4;background:#000a;display:grid;place-items:center;padding:20px}
+#pairModal .mbox{background:var(--panel);border:2px solid var(--ink);border-radius:18px;padding:18px;width:min(100%,400px);text-align:left;box-shadow:0 16px 40px #0004}
+#pairModal .mhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+#pairModal .mhead h2{font-size:1.25rem;margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#pairClose{width:38px;min-height:38px;padding:0;border-radius:10px;font-size:1.2rem;line-height:1}
+#pairBadge{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--st-bg,var(--panel));border:1px solid var(--st-bd,var(--line));color:var(--st-fg,var(--muted))}
+#pairBadge::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--st-dot,currentColor)}
+#pairBadge[data-state="unpaired"]::before{background:transparent;border:1.5px solid var(--st-dot,currentColor)}
+#pair .row{margin:8px 0;align-items:center}#pair .row>button{flex:0 0 auto}#pair input{margin:0}
 #mycode{user-select:all;letter-spacing:2px}
-#pinfo{display:block;margin-top:6px;font-size:.82rem;min-height:1.2em;color:var(--muted)}#pinfo.err{color:var(--acc2)}
+#pinfo{display:block;margin-top:8px;font-size:.82rem;min-height:1.2em;color:var(--muted)}#pinfo.err{color:#dc2626}
+[data-theme="dark"] #pinfo.err{color:#fca5a5}
 #ask{position:fixed;inset:0;z-index:5;background:#000a;display:grid;place-items:center;padding:20px}
 #ask>div{background:var(--panel);border:2px solid var(--ink);border-radius:18px;padding:18px;width:min(100%,360px);text-align:center;font-weight:700}
 </style>
@@ -173,22 +199,38 @@ h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
 <main>
 <div id="vbar" hidden><span id="pstat"></span><button id="micBtn" aria-pressed="false">🎙️ Off</button><button id="spkBtn" aria-pressed="true">🔊 On</button></div>
 <audio id="voice" autoplay playsinline></audio>
-<div id="ask" role="dialog" hidden><div><p id="asktext"></p><div class="row"><button id="no">Decline</button><button class="pri" id="yes">Accept</button></div></div></div>
+<div id="ask" role="dialog" aria-modal="true" hidden><div><p id="asktext"></p><div class="row"><button id="no">Decline</button><button class="pri" id="yes">Accept</button></div></div></div>
+<div id="pairModal" role="dialog" aria-modal="true" aria-labelledby="pairTitle" hidden>
+ <div class="mbox">
+  <div class="mhead">
+   <h2 id="pairTitle">Pairing <span id="pairBadge" data-state="unpaired">Unpaired</span></h2>
+   <button id="pairClose" type="button" aria-label="Close pairing popup">✕</button>
+  </div>
+  <div id="pair">
+   <div id="unpaired">
+    <div class="row"><span>Your pair code: <b id="mycode"></b></span><button id="mycopy" type="button">Copy</button></div>
+    <div class="row"><input id="pcode" maxlength="16" placeholder="Partner's code" aria-label="Partner's pair code" autocapitalize="characters"><button class="pri" id="pairBtn" type="button">Pair</button></div>
+   </div>
+   <div id="paired" class="row" hidden><b id="pname"></b><button id="unpair" type="button">Unpair</button></div>
+   <small id="pinfo" role="status"></small>
+  </div>
+ </div>
+</div>
 <section id="home" class="on">
- <button id="theme"></button>
- <h1><svg width="46" height="44" viewBox="0 0 42 40" aria-hidden="true"><circle cx='15' cy='20' r='13' fill='#0f766e'/><circle cx='27' cy='20' r='13' fill='#b4457a' fill-opacity='.85'/></svg>Towgether</h1>
- <p style="margin:-16px 0 20px">Quick two-player games. Pick one and play.</p>
+ <div class="home-top">
+  <h1><svg width="46" height="44" viewBox="0 0 42 40" aria-hidden="true"><circle cx='15' cy='20' r='13' fill='#0f766e'/><circle cx='27' cy='20' r='13' fill='#b4457a' fill-opacity='.85'/></svg>Towgether</h1>
+  <div class="top-acts">
+   <button id="pairOpen" type="button" data-state="unpaired" aria-label="Partner pairing" title="Partner pairing">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 18.5c0-2.7 2.4-4.7 5.5-4.7s5.5 2 5.5 4.7"/><circle cx="16.5" cy="9.5" r="2.6"/><path d="M16.3 14.3c2.4.3 4.2 1.8 4.2 4.2"/></svg>
+    <i class="pdot" aria-hidden="true"></i>
+   </button>
+   <button id="theme" type="button"></button>
+  </div>
+ </div>
+ <p style="margin:0 0 20px">Quick two-player games. Pick one and play.</p>
  <div class="panel">
   <div class="field"><label for="name">Name</label><input id="name" maxlength="14" placeholder="Type your name" autocomplete="nickname"></div>
   <div class="field"><label for="join">Room</label><input id="join" maxlength="5" placeholder="Code" autocapitalize="characters"><button class="pri" id="joinBtn">Join</button></div>
- </div>
- <div class="panel" id="pair">
-  <div id="unpaired">
-   <div class="row"><span>Your pair code: <b id="mycode"></b></span><button id="mycopy">Copy</button></div>
-   <div class="row"><input id="pcode" maxlength="16" placeholder="Partner's code" aria-label="Partner's pair code" autocapitalize="characters"><button class="pri" id="pairBtn">Pair</button></div>
-  </div>
-  <div id="paired" class="row" hidden><b id="pname"></b><button id="unpair">Unpair</button></div>
-  <small id="pinfo" role="status"></small>
  </div>
  <div class="search"><input id="q" type="search" placeholder="Search games" aria-label="Search games"><button id="find" aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button></div>
  <p id="none" hidden>No games found. Try another name.</p>
@@ -1273,6 +1315,7 @@ function sayPair(t,err=false){
   pMsg=t;pErr=err;
   $('pinfo').textContent=t;$('pinfo').classList.toggle('err',err);
   if(t)say(t);
+  paintPal();
 }
 function put(id,msg){
   if(!lp||!lp.open||!id)return false;
@@ -1308,8 +1351,24 @@ function closeAsk(){$('ask').hidden=true;answer=null;askFrom=''}
 function ask(from,text,fn){askFrom=from;answer=fn;$('asktext').textContent=text;$('ask').hidden=false;navigator.vibrate?.(200)}
 $('yes').onclick=()=>{const f=answer;closeAsk();f?.(true)};
 $('no').onclick=()=>{const f=answer;closeAsk();f?.(false)};
+function pairVisual(on){
+  if(asked)return['pending','Pairing…','Sending pair request'];
+  if(pErr||!window.Peer)return['error','Error',pMsg||'Pairing offline'];
+  if(pal){
+    if(on)return['online','Online','Paired with '+pal.name+' (Online)'];
+    if(lp&&!lp.open&&!lp.destroyed)return['pending','Connecting…','Paired with '+pal.name+' (Connecting)'];
+    if(!lp||lp.destroyed)return['error','Offline','Paired with '+pal.name+' (Server offline)'];
+    return['offline','Offline','Paired with '+pal.name+' (Offline)'];
+  }
+  if(lp?.open)return['unpaired','Unpaired','Pairing: Unpaired (Ready)'];
+  if(lp&&!lp.destroyed)return['pending','Connecting…','Pairing: Connecting…'];
+  return['error','Offline','Pairing offline'];
+}
 function paintPal(){
   const on=pal&&isOn(pal.id),state=pal?(on?'🟢 ':'⚪ ')+pal.name+(on?' is online':' is offline'):'';
+  const [pst,pbadge,plabel]=pairVisual(on);
+  $('pairOpen').dataset.state=pst;$('pairOpen').setAttribute('aria-label',plabel);$('pairOpen').title=plabel;
+  $('pairBadge').dataset.state=pst;$('pairBadge').textContent=pbadge;
   $('mycode').textContent=pid;$('unpaired').hidden=!!pal;$('paired').hidden=!pal;$('pname').textContent=state;
   $('vbar').hidden=!pal&&!oppId;
   $('pstat').textContent=oppId&&oppId!==pal?.id?'Voice with '+oppName:state;
@@ -1320,6 +1379,17 @@ function paintPal(){
     $('pinfo').textContent=info;$('pinfo').classList.remove('err');
   }
 }
+function openPairModal(){
+  paintPal();$('pairModal').hidden=false;
+  if(!pal)$('pcode').focus();else $('pairClose').focus();
+}
+function closePairModal(){$('pairModal').hidden=true;$('pairOpen').focus()}
+$('pairOpen').onclick=openPairModal;
+$('pairClose').onclick=closePairModal;
+$('pairModal').onclick=e=>{if(e.target===$('pairModal'))closePairModal()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pairModal').hidden&&$('ask').hidden)closePairModal()});
+$('pcode').oninput=()=>{if(pErr){pMsg='';pErr=false;paintPal()}};
+$('pcode').onkeydown=e=>{if(e.key==='Enter')$('pairBtn').click()};
 function onMsg(id,d){
   if(!d||typeof d.t!=='string')return;
   const name=String(d.name||'Player').slice(0,14),mine_=pal&&pal.id===id;
@@ -1418,11 +1488,11 @@ $('spkBtn').onclick=()=>{
   spk=!spk;$('voice').muted=!spk;if(spk&&$('voice').srcObject)playVoice();
   $('spkBtn').textContent=spk?'🔊 On':'🔇 Off';$('spkBtn').setAttribute('aria-pressed',spk);
 };
-$('mycopy').onclick=async()=>{await copy(pid);say('Pair code copied.')};
+$('mycopy').onclick=async()=>{await copy(pid);$('mycopy').textContent='Copied!';setTimeout(()=>{$('mycopy').textContent='Copy'},1500);say('Pair code copied.')};
 $('pairBtn').onclick=()=>{
   const id=$('pcode').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
   $('pcode').value=id;
-  if(!needName())return sayPair('Type your name first.',true);
+  if(!needName()){$('pairModal').hidden=true;return}
   if(id.length!==8||id===pid)return sayPair('Enter your partner’s 8-character code.',true);
   if(!lp||lp.destroyed){startLobby();return sayPair('Connecting to pairing server… try again in a moment.',true)}
   if(!lp.open)return sayPair('Still connecting to pairing server… try again in a moment.',true);
