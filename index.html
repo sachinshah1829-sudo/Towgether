@@ -1283,6 +1283,9 @@ function put(id,msg){
       while(o.q.length){try{c.send(o.q.shift())}catch(e){break}}
     });
     c.on('data',d=>onMsg(id,d));
+    c.on('iceStateChanged',s=>{
+      if(s==='failed'&&asked===id){clearTimeout(askTimer);asked='';if(outs[id]?.c===c){try{c.close()}catch(e){}delete outs[id]}sayPair('Direct P2P blocked between devices (NAT/firewall). Try same Wi-Fi without VPN, or a TURN server.',true)}
+    });
     c.on('close',()=>{if(outs[id]?.c===c)delete outs[id]});
     c.on('error',e=>{
       if(outs[id]?.c===c)delete outs[id];
