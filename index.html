@@ -1184,7 +1184,14 @@ function wire(c){
   });
   c.on('close',()=>{if(conn===c){conn=null;say('Connection lost. Reconnecting…')}});
 }
-const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun2.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
+const TURN={username:'9f052f56e207b13ec8c488b8',credential:'C0+Nc5iU7o8lqqS5'};
+const ICE=[
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'},
+  {urls:'stun:stun.cloudflare.com:3478'},
+  {urls:'stun:stun.relay.metered.ca:80'},
+  ...['turn:global.relay.metered.ca:80','turn:global.relay.metered.ca:80?transport=tcp','turn:global.relay.metered.ca:443','turns:global.relay.metered.ca:443?transport=tcp'].map(urls=>({urls,...TURN}))
+];
 function makePeer(id){
   const opts={config:{iceServers:ICE}},p=peer=id?new Peer(id,opts):new Peer(opts);
   p.on('disconnected',()=>setTimeout(()=>{if(peer===p&&!p.destroyed&&p.disconnected)p.reconnect()},1000));
@@ -1426,7 +1433,7 @@ $('pairBtn').onclick=()=>{
     asked='';
     if(outs[id]&&!outs[id].c.open){try{outs[id].c.close()}catch(e){}delete outs[id]}
     sayPair('No response from '+id+'. Make sure they have the page open and direct P2P isn’t blocked by a firewall/NAT.',true);
-  },12000);
+  },15000);
 };
 let unArmed=0;
 $('unpair').onclick=()=>{
