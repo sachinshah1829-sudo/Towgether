@@ -1763,16 +1763,16 @@ render=function(){
 };
 function sbDraw(){
   const t=G&&G.type;
-  if(!['k','q','p','m'].includes(t)){sb.hidden=true;return}
-  const at=$({k:'mole',q:'shapes',p:'paint',m:'match'}[t]);
+  if(!['k','q','p','m','v'].includes(t)){sb.hidden=true;return}
+  const at=$({k:'mole',q:'shapes',p:'paint',m:'match',v:'rev'}[t]);
   if(sb.nextElementSibling!==at)at.before(sb);
   sb.hidden=false;
   const o=other(),fresh=sbm!==t+G.m;sbm=t+G.m;
   const done=t==='p'&&G.res[me]!=null,pct=t==='p'&&(done?G.res:ps&&ps.pct);
-  const goal={k:()=>kGoal(),q:()=>G.cfg.rounds,p:()=>100,m:()=>G.cfg.to}[t]();
-  const val=t==='k'?[kScore(me),kScore(o)]:t==='q'?[right(me),right(o)]:t==='m'?[wins(me),wins(o)]:[pct?pct[me]:0,pct?pct[o]:0];
-  const col=t==='q'||t==='m'?['var(--acc)','var(--acc2)']:t==='p'?(me==='h'?['var(--acc)','var(--acc2)']:['var(--acc2)','var(--acc)']):me==='h'?['#e5383b','#0e86c4']:['#0e86c4','#e5383b'];
-  const mid=t!=='p'?String(goal):done?'🏁':Math.max(0,Math.ceil(G.cfg.len-Math.max(0,ps?ps.t:0)))+'s';
+  const goal={k:()=>kGoal(),q:()=>G.cfg.rounds,p:()=>100,m:()=>G.cfg.to,v:()=>G.cfg.rounds}[t]();
+  const val=t==='v'?[G.f[me],G.f[o]]:t==='k'?[kScore(me),kScore(o)]:t==='q'?[right(me),right(o)]:t==='m'?[wins(me),wins(o)]:[pct?pct[me]:0,pct?pct[o]:0];
+  const col=t==='q'||t==='m'||t==='v'?['var(--acc)','var(--acc2)']:t==='p'?(me==='h'?['var(--acc)','var(--acc2)']:['var(--acc2)','var(--acc)']):me==='h'?['#e5383b','#0e86c4']:['#0e86c4','#e5383b'];
+  const mid=t==='v'?(G.i+1)+'/'+G.cfg.rounds*2:t!=='p'?String(goal):done?'🏁':Math.max(0,Math.ceil(G.cfg.len-Math.max(0,ps?ps.t:0)))+'s';
   sb.querySelector('.mid').textContent=mid;
   sb.querySelectorAll('.p').forEach((p,i)=>{
     const n=p.querySelector('b'),was=parseInt(n.textContent),v=val[i];
@@ -2120,5 +2120,138 @@ body:has(#game.on){padding-bottom:env(safe-area-inset-bottom,0px)!important}
 body:has(#game.on) main{padding-bottom:24px!important}
 body:has(#game.on) #msg:empty{display:none}
 </style>
+<style>
+#rev{display:grid;gap:12px;margin-top:25px;text-align:center}
+#rev button{width:100%;min-height:56px;white-space:normal}
+#rev .box{display:grid;gap:12px}
+#vrec.on{background:var(--acc2);border-color:var(--acc2);color:#fff}
+</style>
+<script>
+/* ---------- Reverse Audio ---------- */
+NAMES.v='Reverse Audio';
+$('pickMole').insertAdjacentHTML('afterend','<button class="card" id="pickRev"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="#d9eeeb"/><path d="M20 40v10M32 30v30M44 20v50M56 34v22M68 26v38M80 36v18M92 30v30M104 40v10" stroke="#0f766e" stroke-width="7" stroke-linecap="round"/><path d="M92 76H34m10-9-12 9 12 9" fill="none" stroke="#b4457a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Reverse Audio</b><br><small>2 players</small></button>');
+$('board').insertAdjacentHTML('beforebegin',`<div id="rev" hidden><button id="vhear">▶ Play reversed clip</button>
+<div class="box" id="vmake"><input id="vword" maxlength="30" placeholder="Type the word you will say" aria-label="Your word" autocomplete="off">
+<button id="vrec"></button><button id="vplay"></button><button class="pri" id="vsend">Send to friend</button></div>
+<div class="box" id="vans"><input id="vguess" maxlength="30" placeholder="Guess the word" aria-label="Your guess" autocomplete="off"><button class="pri" id="vok">Guess</button><button id="vskip">Give up</button></div>
+<div class="box" id="vend"><button id="vorig">▶ Play the real word</button><button class="pri" id="vnext">Next turn</button></div></div>`);
+const RATE=11025,clips={};
+const vNum=()=>Math.min(5,Math.max(1,Math.round(+$('vrounds').value)||1));
+let vctx,vmr,vmine=null,vkey='',vparts={};
+const vid=()=>G.m+'-'+G.i;
+const vAudio=()=>{vctx=vctx||new (window.AudioContext||window.webkitAudioContext)();vctx.resume();return vctx};
+function vPlay(data){
+  if(!data)return;
+  const c=vAudio(),b=c.createBuffer(1,data.length,RATE),a=b.getChannelData(0);
+  data.forEach((v,i)=>a[i]=v/127);
+  const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();
+}
+async function vRecord(){
+  if(vmr){vmr.stop();return}
+  let stream;
+  try{vAudio();stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+  catch(e){say('Allow the microphone to play. The page must be opened over https.');return}
+  const chunks=[],key=vid(),mr=vmr=new MediaRecorder(stream);
+  mr.ondataavailable=e=>chunks.push(e.data);
+  mr.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());vmr=null;
+    try{
+      const buf=await vAudio().decodeAudioData(await new Blob(chunks).arrayBuffer());
+      if(!G||G.type!=='v'||vid()!==key)return;
+      const src=buf.getChannelData(0),step=buf.sampleRate/RATE,out=new Int8Array(Math.min(RATE*4,src.length/step|0));
+      let peak=.05;for(const v of src)peak=Math.max(peak,Math.abs(v));
+      out.forEach((_,i)=>out[i]=Math.round(src[i*step|0]/peak*127));
+      vmine=out;
+    }catch(e){say('That recording did not work. Try again.')}
+    render();
+  };
+  mr.start();render();
+  setTimeout(()=>{if(vmr===mr&&mr.state==='recording')mr.stop()},4000);
+}
+/* audio is too big for one message, so send it in pieces */
+function vShip(id){
+  const d=clips[id];if(!d||!conn?.open)return;
+  let s='';new Uint8Array(d.buffer).forEach(v=>s+=String.fromCharCode(v));
+  s=btoa(s);const n=Math.ceil(s.length/12000);
+  for(let i=0;i<n;i++)conn.send({vc:{id,i,n,s:s.slice(i*12000,(i+1)*12000)}});
+}
+function vGot({id,i,n,s}){
+  const p=vparts[id]=vparts[id]||[];p[i]=s;
+  if(p.filter(Boolean).length<n)return;
+  clips[id]=new Int8Array(Uint8Array.from(atob(p.join('')),c=>c.charCodeAt(0)).buffer);
+  delete vparts[id];render();
+}
+function vPush(change){Object.assign(G,change);G.n++;send();render()}
+function vFinish(ok){
+  const f={...G.f};if(ok)f[me]++;
+  vPush({stage:'done',ok,f});
+}
+$('vrec').onclick=vRecord;
+$('vplay').onclick=()=>vPlay(vmine&&vmine.slice().reverse());
+$('vhear').onclick=()=>vPlay(clips[vid()]);
+$('vorig').onclick=()=>vPlay(clips[vid()]?.slice().reverse());
+$('vsend').onclick=()=>{
+  const w=$('vword').value.trim();
+  if(!w||!vmine)return say('Type the word and record it first.');
+  if(!conn?.open)return say('Your friend is not connected yet.');
+  clips[vid()]=vmine.slice().reverse();vShip(vid());vmine=null;say('');
+  vPush({stage:'guess',word:w});
+};
+const vClean=s=>s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,'');
+$('vok').onclick=()=>{
+  const g=vClean($('vguess').value);if(!g)return;
+  if(g===vClean(G.word)){say('');vFinish(true)}else say('Not it. Listen again, re-record or guess again.');
+};
+$('vskip').onclick=()=>{say('');vFinish(false)};
+$('vnext').onclick=()=>{
+  const i=G.i+1;
+  if(i>=G.cfg.rounds*2)vPush({win:G.f.h===G.f.g?'d':G.f.h>G.f.g?'h':'g'});
+  else vPush({i,turn:G.turn==='h'?'g':'h',stage:'set',word:''});
+};
+const vNew=newGame;newGame=function(cfg,type=kind){
+  if(type==='v'&&!cfg)cfg={rounds:vNum(),max:50,size:6};
+  vNew(cfg,type);if(type==='v')Object.assign(G,{i:0,stage:'set',word:''});
+};
+const vMerge=merge;merge=function(n){
+  if(G&&G.type==='v'&&n.m===G.m){if(n.n>G.n)Object.assign(G,{n:n.n,i:n.i,turn:n.turn,stage:n.stage,word:n.word,ok:n.ok,f:n.f,win:n.win});return}
+  vMerge(n);
+};
+const vWire=wire;wire=function(c){vWire(c);c.on('data',d=>{if(conn!==c)return;if(d.vc)vGot(d.vc);if(d.vneed)vShip(d.vneed)})};
+const vReset=reset;reset=function(){if(vmr){vmr.onstop=null;vmr.stream.getTracks().forEach(t=>t.stop());vmr=null}vmine=null;vkey='';vparts={};vReset()};
+$('hopts').insertAdjacentHTML('afterend','<div class="row" id="vopts" hidden><label>Rounds<input id="vrounds" type="number" inputmode="numeric" min="1" max="5" value="1"></label></div>');
+if(store.get('sa-vrounds'))$('vrounds').value=store.get('sa-vrounds');
+$('vrounds').onchange=()=>{$('vrounds').value=vNum();store.set('sa-vrounds',$('vrounds').value)};
+const vChoose=choose;choose=function(k){
+  vChoose(k);$('solo').hidden=k==='v';
+  $('vopts').hidden=k!=='v';$('bot').closest('.row').hidden=k==='v';
+  if(k==='v'){$('about').textContent="Say a word and type it.\nYour friend hears it backwards and copies that sound.\nTheir copy is flipped back, and they guess the word.\nRe-record as often as needed."}
+};
+ART.v=['pickRev','#2f8f83'];
+$('pickRev').onclick=()=>{if(needName()){reset();choose('v');say('');show('setup')}};
+if(kind==='v')choose('v');
+const vRender=render;render=function(){
+  if(!G||G.type!=='v'){$('rev').hidden=true;return vRender()}
+  show('game');
+  ['race','stop','four','hammer','zip','lights','shapes','darts','match','paint','chop','mole','tn'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
+  $('board').innerHTML='';drawn='';$('game').dataset.g='v';$('rev').hidden=false;$('role').hidden=false;
+  if(vkey!==vid()+G.stage){vkey=vid()+G.stage;vmine=null;$('vguess').value='';if(G.stage==='set')$('vword').value=''}
+  const setter=G.turn===me,set=G.stage==='set',guess=G.stage==='guess',done=G.stage==='done',have=!!clips[vid()],over=!!G.win;
+  sbDraw();
+  $('vmake').hidden=over||!(set&&setter||guess&&!setter&&have);
+  $('vword').hidden=$('vsend').hidden=!set;
+  $('vhear').hidden=over||!(guess&&!setter&&have);
+  $('vans').hidden=over||!(guess&&!setter&&have);
+  $('vend').hidden=over||!done;$('vorig').hidden=!have;
+  $('vrec').textContent=vmr?'⏹ Stop recording':vmine?'🎤 Retry recording':set?'🎤 Record the word':'🎤 Copy the sound';
+  $('vrec').classList.toggle('on',!!vmr);
+  $('vplay').textContent=set?'▶ Hear it reversed':'▶ Play your copy flipped back';
+  $('vplay').hidden=!vmine||!!vmr;
+  $('again').hidden=!over;
+  if(over){holdAgain();return}
+  $('role').classList.remove('winner');
+  $('role').textContent=done?(G.ok?'✅ Guessed':'❌ Missed')+': '+G.word:set?(setter?'Type a word, then say it':oppName+' is recording a word'):setter?oppName+' is copying your sound':have?'Copy the backwards sound, then guess':'Receiving the clip…';
+};
+setInterval(()=>{if(G&&G.type==='v'&&G.stage==='guess'&&G.turn!==me&&!clips[vid()]&&!vparts[vid()]&&conn?.open)conn.send({vneed:vid()})},3000);
+</script>
 </body>
 </html>
