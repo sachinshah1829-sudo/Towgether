@@ -2226,7 +2226,7 @@ function vPaint(){
   if(!G||G.type!=='v')return;
   ['vhear','vrec','vplay','vorig'].forEach(id=>{
     const el=$(id),mic=id==='vrec',live=mic&&!!vmr,src=vSrc(id),len=src?src.length/RATE:0;
-    if(!el.firstChild){el.classList.add('ap');if(mic)el.classList.add('mic');el.innerHTML='<span class="ic"></span><span class="top"><span></span><time></time></span><span class="wave">'+'<i></i>'.repeat(BARS)+'</span>'}
+    if(!el.querySelector('.ic')){el.classList.add('ap');if(mic)el.classList.add('mic');el.innerHTML='<span class="ic"></span><span class="top"><span></span><time></time></span><span class="wave">'+'<i></i>'.repeat(BARS)+'</span>'}
     const mine=vcur.id===id&&vcur.src===src,playing=mine&&!vPlayer.paused;
     const at=live?Math.min(4,(performance.now()-vstart)/1000):mine?vPlayer.currentTime:0;
     const icon=live?'stop':mic?'mic':playing?'pause':'play';
