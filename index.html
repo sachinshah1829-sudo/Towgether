@@ -244,7 +244,7 @@ h1{padding-right:50px;font-size:clamp(1.6rem,8vw,2.3rem)}
  <div class="row" id="wopts" hidden><label>Chops to win<select id="wgoal"><option>25<option>50<option selected>100<option>150</select></label></div>
  <div class="row"><label>Bot level<select id="bot"><option value="0">Easy<option value="1" selected>Medium<option value="2">Hard</select></label></div>
  </details>
- <div class="row stack"><button class="pri" id="create">Play with a friend</button><button id="solo">Play the bot</button></div>
+ <div class="row stack"><button class="pri" id="create">Play with friends</button><button id="solo">Play the bot</button></div>
  <button id="back">Back to games</button>
 </section>
 
@@ -1258,7 +1258,7 @@ try{mate=JSON.parse(store.get('tg-mate'))}catch(e){}
 const box=document.createElement('div');box.id='tgPair';box.className='panel';document.querySelector('#home .panel').before(box);
 function setMate(m){mate=m;store.set('tg-mate',JSON.stringify(m));drawPair()}
 function drawPair(){
-  $('create').textContent=mate?'Invite '+mate.name:'Play with a friend';
+  $('create').textContent=mate?'Invite '+mate.name:'Play with friends';
   if(mate){box.innerHTML='<div class="tgr"><span></span><button>Unpair</button></div><small>Pick a game, then tap Invite.</small>';
     box.querySelector('span').textContent='Paired with '+mate.name;box.querySelector('button').onclick=()=>{clearInterval(invTimer);setMate(null)};return}
   box.innerHTML='<div class="tgr"><span>Your pair code <b>'+myPair+'</b></span><button id="tgCopy">Copy</button></div><div class="tgr"><input id="tgIn" maxlength="8" placeholder="Partner’s code" aria-label="Partner’s pair code"><button class="pri" id="tgGo">Pair</button></div>';
@@ -1300,7 +1300,14 @@ $('create').onclick=()=>{
 function openLobby(){
   if(typeof Peer==='undefined')return;
   const p=lobby=new Peer('towgether-'+myPair);
-  p.on('connection',c=>c.on('data',heard));
+  p.on('connection',c=>c.on('data',d=>{
+    if(d?.t==='ping'||d?.t==='gone'){
+      if(!mate||d.from!==mate.code)return;
+      seenMate=d.t==='ping'?Date.now():0;checked=true;
+      if(d.t==='ping')rename(d.name);c.send({t:'pong',name:myName()});return;
+    }
+    heard(d);
+  }));
   p.on('disconnected',()=>setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect()},2000));
   p.on('error',e=>{if(e.type!=='peer-unavailable'&&p.destroyed)setTimeout(openLobby,5000)});
 }
@@ -1369,6 +1376,9 @@ main{padding-bottom:88px}
 #tgFab{position:fixed;right:14px;bottom:14px;z-index:4;width:54px;height:54px;border-radius:50%;padding:0;font-size:1.5rem}
 #tgFab.new::after{content:"";position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:50%;background:var(--acc2)}
 #tgChat{position:fixed;left:8px;right:8px;bottom:76px;z-index:5;max-width:500px;margin:auto;padding:10px;background:var(--panel);border:2px solid var(--line);border-radius:18px}
+#tgShade{position:fixed;inset:0;z-index:4}
+#tgShade[hidden]{display:none}
+#tgClose{display:block;width:40px;height:40px;min-width:0;margin:0 0 6px auto;padding:0;border-radius:50%;font-size:1.1rem}
 #tgLog{height:28vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;user-select:text}
 #tgLog div{align-self:flex-start;max-width:85%;padding:6px 10px;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
 #tgLog div.me{align-self:flex-end;background:var(--acc);color:#fff}
@@ -1381,7 +1391,8 @@ main{padding-bottom:88px}
 </style>
 <button id="tgFab" aria-label="Chat" hidden>💬</button>
 <div id="tgToast" hidden></div>
-<div id="tgChat" hidden><div id="tgLog"></div><form id="tgForm"><input id="tgText" maxlength="200" placeholder="Message" autocomplete="off"><button class="pri">Send</button></form></div>
+<div id="tgShade" hidden></div>
+<div id="tgChat" hidden><button type="button" id="tgClose" aria-label="Close chat">✕</button><div id="tgLog"></div><form id="tgForm"><input id="tgText" maxlength="200" placeholder="Message" autocomplete="off"><button class="pri">Send</button></form></div>
 <script>
 /* ---------- chat and reactions ---------- */
 let toastTimer=0;
@@ -1404,8 +1415,9 @@ function got(d,name){
 }
 const oldHeard=heard;heard=function(d){if(d?.t!=='chat')return oldHeard(d);if(mate&&d.from===mate.code&&d.chat)got(d,mate.name)};
 const oldWire=wire;wire=function(c){oldWire(c);c.on('data',d=>{if(conn===c&&d.chat)got(d,oppName)})};
-function openChat(on){$('tgChat').hidden=!on;if(on){$('tgFab').classList.remove('new');$('tgToast').hidden=true;$('tgLog').scrollTop=1e6}}
+function openChat(on){$('tgChat').hidden=$('tgShade').hidden=!on;if(on){$('tgFab').classList.remove('new');$('tgToast').hidden=true;$('tgLog').scrollTop=1e6}}
 $('tgFab').onclick=()=>openChat($('tgChat').hidden);$('tgToast').onclick=()=>openChat(true);
+$('tgClose').onclick=$('tgShade').onclick=()=>openChat(false);
 $('tgForm').onsubmit=e=>{e.preventDefault();const t=$('tgText').value.trim();if(t){post(t);$('tgText').value=''}};
 const bar=document.createElement('div');bar.id='tgReact';bar.hidden=true;$('exit').parentNode.before(bar);
 const SETS={win:['😎','🥳','😜','👑','💃'],lose:['😭','😤','🫡','👏','🔁'],tie:['🤝','😅','🔥','👀','🔁']};
@@ -1419,6 +1431,54 @@ function refresh(){
 }
 setInterval(refresh,300);refresh();
 </script>
+<style>
+#tgPair .who::before{content:"";display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:#ef4444}
+#tgPair .who.up::before{background:#22c55e}
+#tgDock{display:flex;justify-content:center;align-items:center;gap:8px;margin:10px 0}
+#tgDock #tgReact{flex:1;min-width:0;margin:0}
+#tgDock #tgReact button{flex:1;max-width:56px;padding:4px 0}
+#tgFab{position:fixed!important;right:12px!important;left:auto!important;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+#tgDock #tgFab{position:relative!important;right:auto!important;bottom:auto!important;flex:0 0 52px;width:52px;height:52px}
+body{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+</style>
+<script>
+/* ---------- chat button dock (no overlap) ---------- */
+const dock=document.createElement('div');dock.id='tgDock';bar.before(dock);dock.append(bar);
+function place(){
+  const fab=$('tgFab'),row=$('game').classList.contains('on')&&!bar.hidden;
+  if(row&&fab.parentNode!==dock)dock.append(fab);
+  else if(!row&&fab.parentNode===dock)document.body.append(fab);
+}
+setInterval(place,200);
+/* ---------- partner online / offline ---------- */
+var seenMate=0,checked=false;
+let beat=null,beatAt=0,beatFor='';
+function rename(n){
+  n=String(n||'').trim().slice(0,14);
+  if(n&&mate&&n!==mate.name)setMate({...mate,name:n});
+}
+$('name').addEventListener('change',()=>ping());
+function ping(){
+  if(!mate||!lobby?.open){if(!mate){beat?.close();beat=null;seenMate=0;checked=false}return}
+  if(beatFor!==mate.code){beat?.close();beat=null;beatFor=mate.code;seenMate=0;checked=false}
+  if(beat?.open&&Date.now()-seenMate<12000)return beat.send({t:'ping',from:myPair,name:myName()});
+  if(beat&&Date.now()-beatAt<8000){if(beat.open)beat.send({t:'ping',from:myPair,name:myName()});return}
+  if(beat){checked=true;beat.close()}
+  const c=beat=lobby.connect('towgether-'+mate.code,{serialization:'json',reliable:true});beatAt=Date.now();
+  c.on('open',()=>c.send({t:'ping',from:myPair,name:myName()}));
+  c.on('data',d=>{if(beat===c&&d?.t==='pong'){seenMate=Date.now();checked=true;rename(d.name)}});
+}
+function presence(){
+  const who=mate&&box.querySelector('span');
+  if(!who)return;
+  const up=Date.now()-seenMate<12000,t=up?'Online':'Offline';
+  who.classList.add('who');who.classList.toggle('up',up);
+  if(who.title!==t){who.title=t;who.setAttribute('aria-label','Paired with '+mate.name+', '+t)}
+}
+addEventListener('pagehide',()=>{if(beat?.open)beat.send({t:'gone',from:myPair})});
+setInterval(ping,4000);setInterval(presence,500);presence();
+</script>
+
 <style>#chop canvas{display:block;width:100%;max-width:360px;margin:8px auto;border-radius:16px;touch-action:none}#chop .row{gap:8px}#chop button{flex:1;min-height:72px;font-size:1.2rem;touch-action:none}</style>
 <script>
 /* ---------- Chop Race ---------- */
@@ -1527,7 +1587,7 @@ const openChop=$('pickChop').onclick;$('pickChop').onclick=()=>{$('wgoal').value
 </script>
 <script>
 /* ---------- rooms for unpaired friends while paired ---------- */
-$('create').insertAdjacentHTML('afterend','<button id="friendRoom">Room for another friend</button>');
+$('create').insertAdjacentHTML('afterend','<button id="friendRoom">Play with friends</button>');
 $('friendRoom').onclick=()=>{clearInterval(invTimer);oldCreate()};
 const pairDraw=drawPair;drawPair=function(){pairDraw();$('friendRoom').hidden=!mate};
 $('friendRoom').hidden=!mate;
