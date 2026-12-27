@@ -2376,7 +2376,7 @@ const vRender=render;render=function(){
   $('again').hidden=!over;
   if(over){holdAgain();return}
   $('role').classList.remove('winner');
-  $('role').textContent=done?(G.ok?'✅ Guessed':'❌ Missed')+': '+G.word:set?(setter?'Type a word, then say it':oppName+' is recording a word'):setter?(tried?'Listen: can '+oppName+' guess it?':oppName+' is copying your sound'):have?'Copy the backwards sound, then guess':'Receiving the clip…';
+  $('role').textContent=done?(G.ok?'✅ Guessed':'❌ Missed')+': '+G.word:set?(setter?'Type and record':oppName+' is recording'):setter?(tried?'Hear their try':oppName+' is copying'):have?'Copy it, then guess':'Receiving the clip…';
 };
 setInterval(()=>{if(G&&G.type==='v'&&G.stage==='guess'&&G.turn!==me&&!clips[vid()]&&!vparts[vid()]&&conn?.open)conn.send({vneed:vid()})},3000);
 </script>
