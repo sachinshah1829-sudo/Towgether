@@ -2201,23 +2201,13 @@ function vKeep(src,rate){
   out.forEach((_,i)=>out[i]=Math.round(src[i*step|0]/Math.max(peak,.01)*127));
   vmine=out;vErr='';say('');return true;
 }
-/* backup: the phone's own recorder, for browsers that block the microphone */
-const vFile=document.createElement('input');vFile.type='file';vFile.accept='audio/*';vFile.setAttribute('capture','');vFile.hidden=true;document.body.append(vFile);
-let vErr='',vBackup=false,vBusy=false,vFileKey='';
-vFile.onchange=async()=>{
-  const f=vFile.files[0];vFile.value='';if(!f)return;
-  try{const buf=await vAudio().decodeAudioData(await f.arrayBuffer());
-    if(G&&G.type==='v'&&vid()===vFileKey)if(!vKeep(buf.getChannelData(0),buf.sampleRate))say(vErr='That audio is silent. Try again.');
-  }catch(e){say('That audio file could not be read.')}
-  render();
-};
+let vErr='',vBusy=false;
 async function vRecord(){
   if(vmr){vmr.stop();return}
-  if(vBackup){vFileKey=vid();vFile.click();return}
   if(vBusy)return;vBusy=true;
   let stream,ctx;
   try{vSession('play-and-record');ctx=vAudio();stream=await navigator.mediaDevices.getUserMedia({audio:true});await Promise.race([ctx.resume(),new Promise(r=>setTimeout(r,500))])}
-  catch(e){vSession('auto');vBusy=false;vBackup=true;say('Microphone blocked ('+e.name+'). Tap record again to use your phone recorder.');return}
+  catch(e){vSession('auto');vBusy=false;say(vErr='Microphone blocked ('+e.name+'). Allow it for this site, then tap record to try again.');return}
   vBusy=false;
   const key=vid(),chunks=[],node=ctx.createMediaStreamSource(stream),tap=ctx.createScriptProcessor(4096,1,1);
   /* second recorder, used if the first one hears nothing */
@@ -2239,7 +2229,7 @@ async function vRecord(){
     }catch(e){why=' '+e.name}
     if(vmr!==mr)return;
     vmr=null;
-    if(!ok){vBackup=true;say(vErr=`Mic gave no sound (${ctx.state}, ${all.length} samples${why}). Tap record to use your phone recorder.`)}
+    if(!ok){vctx=null;ctx.close();say(vErr=`Mic gave no sound (${ctx.state}, ${all.length} samples${why}). Tap record to try again.`)}
     render();
   }};
   tap.onaudioprocess=e=>{
