@@ -2192,23 +2192,27 @@ function vPlay(data){
   vPlayer.src=URL.createObjectURL(new Blob([w],{type:'audio/wav'}));
   vPlayer.play().catch(e=>say('Could not play: '+e.name+'. Tap play again.'));
 }
+const vSession=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
 async function vRecord(){
   if(vmr){vmr.stop();return}
   let stream;
-  try{vAudio();stream=await navigator.mediaDevices.getUserMedia({audio:true})}
-  catch(e){say('Allow the microphone to play. The page must be opened over https.');return}
+  try{vSession('play-and-record');stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    /* a fresh context after the mic opens: an old one can read silence on some phones */
+    if(vctx){vctx.close();vctx=null}await Promise.race([vAudio().resume(),new Promise(r=>setTimeout(r,500))])}
+  catch(e){vSession('auto');say('Microphone failed ('+e.name+'). Allow it, and open the page over https in Chrome or Safari.');return}
   const chunks=[],key=vid(),mr=vmr=new MediaRecorder(stream);
   mr.ondataavailable=e=>chunks.push(e.data);
   mr.onstop=async()=>{
-    stream.getTracks().forEach(t=>t.stop());vmr=null;
+    stream.getTracks().forEach(t=>t.stop());vmr=null;vSession('playback');
     try{
       const buf=await vAudio().decodeAudioData(await new Blob(chunks).arrayBuffer());
       if(!G||G.type!=='v'||vid()!==key)return;
       const src=buf.getChannelData(0),step=buf.sampleRate/RATE,out=new Int8Array(Math.min(RATE*4,src.length/step|0));
       let peak=.05;for(const v of src)peak=Math.max(peak,Math.abs(v));
       out.forEach((_,i)=>out[i]=Math.round(src[i*step|0]/peak*127));
-      vmine=out;
-    }catch(e){say('That recording did not work. Try again.')}
+      if(!src.some(v=>Math.abs(v)>.005)){vmine=null;say('The mic recorded only silence. Check which mic is in use, disconnect Bluetooth and retry.')}
+      else{vmine=out;say('')}
+    }catch(e){say('That recording did not work ('+e.name+'). Try again.')}
     render();
   };
   mr.start();vlive=[];vstart=performance.now();render();
