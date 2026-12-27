@@ -3239,5 +3239,173 @@ const x21Render=render;render=function(){
 };
 const x21Reset=reset;reset=function(){clearTimeout(x21Timer);x21Sched='';x21Reset()};
 </script>
+<script>
+let lenShown='';
+/* big win / lose / tie moment, with sound and vibration */
+function lenCheer(){
+  const key=G.m+'-'+G.r;if(lenShown===key)return;lenShown=key;
+  const kind_=!G.lost?'tie':G.lost===me?'lose':'win',over=!!G.win;
+  shower(kind_);
+  /* the app already plays the game-over sound, so only rounds need one here */
+  if(!over)sfx({win:'point',lose:'bad',tie:'tie'}[kind_]);
+  buzz({win:over?[80,60,80,60,250]:[60,50,120],lose:[350],tie:[50,80,50]}[kind_]);
+}
+/* ---------- Line Duel: draw the length ---------- */
+NAMES.len='Line Duel';
+$('pickX21').insertAdjacentHTML('afterend','<button class="card" id="pickLen"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="#e4eef6"/><rect x="24" y="12" width="72" height="66" rx="6" fill="#fff"/><path d="M36 36L84 30" stroke="#2563c9" stroke-width="5" stroke-linecap="round"/><path d="M36 58L72 56" stroke="#d6334c" stroke-width="5" stroke-linecap="round"/></svg><b>Line Duel</b><br><small>2 players</small></button>');
+$('board').insertAdjacentHTML('beforebegin',`<div id="leng" hidden><style>
+#lenhp{display:grid;grid-template-columns:1fr 1fr;gap:8px}#lenhp div{border:2px solid var(--line);border-radius:14px;background:var(--panel);text-align:center;padding:6px;font-weight:700;min-width:0;overflow:hidden}#lenhp span{display:block;font-size:1.4rem;letter-spacing:4px}
+#lengoal{text-align:center;margin:10px 0 6px;font-weight:700}#lengoal b{display:block;font-size:2.6rem;line-height:1.1;color:var(--ivory)}
+#lensvg{display:block;width:min(100%,42vh);margin:auto;background:#fff;border:2px solid var(--line);border-radius:12px;touch-action:none;cursor:crosshair}
+#lenw{text-align:center;font-size:.8rem;color:var(--muted);margin:4px 0 8px}#lenres{text-align:center;font-weight:700;margin-bottom:8px;white-space:pre-line}#lengo{width:100%}
+@keyframes lenfall{to{transform:translateY(105vh) rotate(600deg)}}@keyframes lenout{80%{opacity:1}to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.lr div,.lr u,.lost{animation:none!important}.lr u,.lost{display:none}}
+#lenres h3{font-size:1.25rem;color:var(--ivory)}#lenres small{display:block;font-weight:400;margin-bottom:8px}
+.lr{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lr div{position:relative;min-width:0;padding:10px 4px;border-radius:14px;border:3px solid;color:#fff}
+.lr .good{background:#14803c;border-color:#4ade80;animation:lengood .5s cubic-bezier(.3,1.6,.5,1)}.lr .bad{background:#b3263e;border-color:#ff8095;animation:lenshake .5s}.lr .tie{background:#8a6414;border-color:#fbbf24}
+.lr span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.lr b{display:block;font-size:1.5rem}.lr em{display:block;font-style:normal;font-weight:400;font-size:.78rem}
+.lr u{position:absolute;left:50%;top:0;text-decoration:none;font-size:2.4rem;pointer-events:none;animation:lenheart 1.6s ease-out .2s both}
+.lost{display:inline-block;animation:lendrop 1.2s ease-in both}
+@keyframes lengood{from{transform:scale(.85)}}@keyframes lenshake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+@keyframes lenheart{0%{opacity:0;transform:translate(-50%,0) scale(.3)}25%{opacity:1;transform:translate(-50%,-30%) scale(1.3)}to{opacity:0;transform:translate(-50%,-160%) rotate(25deg)}}
+@keyframes lendrop{30%{transform:scale(1.8)}to{transform:translateY(34px) rotate(60deg);opacity:0}}
+</style>
+<div id="lenhp"><div></div><div></div></div><div id="lengoal"></div>
+<svg id="lensvg" viewBox="0 0 15 18" role="img" aria-label="Drawing paper"></svg>
+<div id="lenw">◀ paper is 15 cm wide ▶</div><div id="lenres" aria-live="polite"></div><button class="pri" id="lengo"></button></div>`);
+let lenDraft=null,lenKey='',lenFrom=null,lenSent=null;
+const lenTarget=()=>3+(Math.random()*16|0);
+const lenOf=l=>Math.hypot(l[2]-l[0],l[3]-l[1]);
+const lenNew=newGame;newGame=function(cfg,type=kind){
+  if(type==='len'&&!cfg)cfg={max:50,size:6};
+  lenNew(cfg,type);
+  if(type==='len')Object.assign(G,{target:lenTarget(),res:{h:null,g:null},lives:{h:3,g:3},lost:null});
+};
+const lenMerge=merge;merge=function(n){
+  if(G&&G.type==='len'&&n.m===G.m){if(n.n>G.n)Object.assign(G,{n:n.n,r:n.r,target:n.target,res:n.res,lives:n.lives,lost:n.lost,win:n.win,f:n.f});return}
+  lenMerge(n);
+};
+/* only the host changes the game */
+function lenAct(p,a){
+  if(!G||G.type!=='len'||G.win||a.r!==G.r)return;
+  const done=G.res.h&&G.res.g;
+  if(a.next){if(!done)return;G.r++;G.target=lenTarget();G.res={h:null,g:null};G.lost=null}
+  else{
+    if(done||G.res[p]||!Array.isArray(a.line))return;
+    G.res={...G.res,[p]:a.line};
+    if(bot&&p==='h')G.res.g=lenBot();
+    if(G.res.h&&G.res.g){
+      const off=k=>Math.abs(+lenOf(G.res[k]).toFixed(1)-G.target),d=off('h')-off('g');
+      G.lost=Math.abs(d)<.05?null:d>0?'h':'g';
+      if(G.lost){G.lives={...G.lives,[G.lost]:G.lives[G.lost]-1};
+        if(!G.lives[G.lost]){const w=G.lost==='h'?'g':'h';G.win=w;G.f={...G.f,[w]:G.f[w]+1}}}
+    }
+  }
+  G.n++;send();render();
+}
+function lenBot(){
+  const err=[.28,.15,.07][+$('bot').value],len=Math.max(1,G.target*(1+(Math.random()*2-1)*err*1.6));
+  for(;;){
+    const x=1+Math.random()*13,y=1+Math.random()*16,a=Math.random()*6.283,X=x+Math.cos(a)*len,Y=y+Math.sin(a)*len;
+    if(X>0&&X<15&&Y>0&&Y<18)return[x,y,X,Y];
+  }
+}
+const lenWire=wire;wire=function(c){lenWire(c);c.on('data',d=>{if(conn===c&&me==='h'&&d.len&&G&&d.len.m===G.m)lenAct('g',d.len)})};
+const lenDo=a=>{a={...a,m:G.m,r:G.r};if(bot||me==='h')lenAct(me,a);else send({len:a})};
+const lenPath=(l,c)=>`<path d="M${l[0]} ${l[1]}L${l[2]} ${l[3]}" stroke="${c}" stroke-width=".22" stroke-linecap="round"/><circle cx="${l[0]}" cy="${l[1]}" r=".22" fill="${c}"/><circle cx="${l[2]}" cy="${l[3]}" r=".22" fill="${c}"/>`;
+function lenPaint(){
+  const o=other(),done=!!(G.res.h&&G.res.g),mine_=G.res[me]||lenSent||lenDraft,col=me==='h'?['#2563c9','#d6334c']:['#d6334c','#2563c9'];
+  [...$('lenhp').children].forEach((el,i)=>{
+    const p=i?o:me;el.textContent=i?oppName:myName()+' (you)';el.style.borderColor=col[i];
+    const n=G.lives[p],fell=done&&G.lost===p;
+    el.insertAdjacentHTML('beforeend',`<span style="color:${col[i]}">${'♥'.repeat(n)+(fell?'<i style="position:relative;font-style:normal">♡<i class="lost" style="position:absolute;left:0;font-style:normal">♥</i></i>':'')+'♡'.repeat(3-n-(fell?1:0))}</span>`);
+  });
+  $('lengoal').innerHTML=`Draw a line this long<b>${G.target} cm</b>`;
+  let s=mine_?lenPath(mine_,col[0]):'<text x="7.5" y="9" text-anchor="middle" font-size=".75" fill="#667">Press, drag, lift your finger</text>';
+  if(done)s+=lenPath(G.res[o],col[1]);
+  $('lensvg').innerHTML=s;
+  const b=$('lengo');b.hidden=!!G.win;
+  if(done){
+    $('lensvg').style.width='min(100%,30vh)';
+    lenCheer();
+    const box=$('lenres');
+    box.innerHTML='<h3></h3><small></small><div class="lr"></div>';
+    box.querySelector('h3').textContent=!G.lost?'It’s a tie!':G.lost===me?oppName+' takes this round':'You take this round!';
+    box.querySelector('small').textContent=!G.lost?'No heart lost':(G.lost===me?'You lose':oppName+' loses')+' a heart';
+    [me,o].forEach((p,i)=>{
+      const v=+lenOf(G.res[p]).toFixed(1),d=+(v-G.target).toFixed(1),c=document.createElement('div');
+      c.className=!G.lost?'tie':G.lost===p?'bad':'good';
+      c.innerHTML='<span></span><b>'+v+' cm</b><em>'+(d?Math.abs(d)+' cm too '+(d>0?'long':'short'):'Perfect!')+'</em>';
+      c.firstChild.textContent=(i?oppName:'You')+(!G.lost?' 🤝':G.lost===p?' ✗':' ✓');box.lastChild.append(c);
+    });
+    b.textContent='Next round';b.disabled=false;
+  }else{
+    $('lensvg').style.width='';
+    const locked=G.res[me]||lenSent;
+    $('lenres').textContent=locked?'Locked. Waiting for '+oppName+'…':'Closest to '+G.target+' cm wins the round.';
+    b.textContent=locked?'Locked':'Lock in my line';b.disabled=!!locked||!lenDraft;
+  }
+}
+const lenPt=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('lensvg').getScreenCTM().inverse());return[Math.max(0,Math.min(15,p.x)),Math.max(0,Math.min(18,p.y))]};
+const lenCan=()=>G&&G.type==='len'&&!G.win&&!G.res[me]&&!lenSent;
+$('lensvg').onpointerdown=e=>{if(!lenCan())return;$('lensvg').setPointerCapture(e.pointerId);lenFrom=lenPt(e);lenDraft=null;lenPaint()};
+$('lensvg').onpointermove=e=>{if(lenFrom&&lenCan()){lenDraft=[...lenFrom,...lenPt(e)];lenPaint()}};
+$('lensvg').onpointerup=$('lensvg').onpointercancel=()=>{lenFrom=null;if(lenDraft&&lenOf(lenDraft)<.5)lenDraft=null;if(lenCan())lenPaint()};
+$('lengo').onclick=()=>{
+  if(G.res.h&&G.res.g)return lenDo({next:1});
+  if(!lenDraft)return;
+  const line=lenDraft;if(!bot&&me==='g'){lenSent=line;lenPaint()}
+  lenDo({line});
+};
+const lenChoose=choose;choose=function(k){
+  lenChoose(k);
+  if(k==='len'){$('about').textContent="1. You both see a length, like 9 cm.\n2. Draw a line that long by guessing. No ruler!\n3. The closer line wins. The other player loses a heart.\nLose all 3 hearts and you're out.";paintHero(k)}
+};
+ART.len=['pickLen','#2563c9'];
+$('pickLen').style.setProperty('--c',ART.len[1]);
+$('pickLen').onclick=()=>{if(needName()){reset();choose('len');say('');show('setup')}};
+if(kind==='len')choose('len');
+const lenRender=render;render=function(){
+  if(!G||G.type!=='len'){$('leng').hidden=true;return lenRender()}
+  show('game');
+  ['race','stop','four','hammer','zip','lights','shapes','darts','match','paint','chop','mole','tn','rev','ws','dtg','esg','pzg','pzkey','ppg','grg','x21g'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
+  $('board').innerHTML='';drawn='';$('game').dataset.g='len';$('leng').hidden=false;$('role').hidden=true;
+  sbDraw();
+  const key=G.m+'-'+G.r;if(lenKey!==key){lenKey=key;lenDraft=lenSent=lenFrom=null}
+  lenPaint();
+  $('again').hidden=!G.win;
+  $('role').classList.toggle('winner',!!G.win);
+  if(G.win){$('role').hidden=false;$('role').textContent=G.win===me?'You win!':oppName+' wins';holdAgain()}
+};
+const lenReset=reset;reset=function(){lenShown='';$('fin')?.remove();lenKey='';lenDraft=lenSent=lenFrom=null;lenReset()};
+</script>
+<style>
+#fin{position:fixed;inset:0;z-index:99;pointer-events:none;overflow:hidden}
+#fin i{position:absolute;top:-40px;font-style:normal;font-size:1.6rem;animation:finfall 1.5s ease-in both}#fin.win i{width:9px;height:15px}
+@keyframes finfall{to{transform:translateY(110vh) rotate(540deg)}}
+@media(prefers-reduced-motion:reduce){#fin{display:none}}
+</style>
+<script>
+/* ---------- final result splash, for every game ---------- */
+let finSeen='',finTimer=0;
+function shower(k){
+  clearTimeout(finTimer);$('fin')?.remove();
+  if(k!=='win')return;
+  const el=document.createElement('div');el.id='fin';el.className=k;el.setAttribute('aria-hidden','true');
+  for(let i=0;i<48;i++){
+    const c=document.createElement('i');c.style.left=Math.random()*96+'%';c.style.animationDelay=Math.random()*.4+'s';
+    c.style.background=`hsl(${i*47%360} 85% 60%)`;
+    el.append(c);
+  }
+  document.body.append(el);finTimer=setTimeout(()=>el.remove(),2000);
+}
+new MutationObserver(()=>{
+  const r=$('role'),text=r.classList.contains('winner')?r.textContent.replace(/^[^\p{L}\p{N}]+/u,''):'';
+  if(!text){finSeen='';clearTimeout(finTimer);$('fin')?.remove();return}
+  const key=String(G?.m);if(finSeen===key)return;finSeen=key;
+  const k=/you win/i.test(text)?'win':/\b(tie|draw)\b/i.test(text)&&!/wins/i.test(text)?'tie':'lose';
+  if(G?.type!=='len')shower(k);
+}).observe($('role'),{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class']});
+</script>
 </body>
 </html>
