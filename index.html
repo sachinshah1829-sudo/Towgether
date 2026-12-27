@@ -2178,7 +2178,7 @@ const RATE=11025,clips={};
 const vNum=()=>Math.min(5,Math.max(1,Math.round(+$('vrounds').value)||1));
 let vctx,vmr,vmine=null,vkey='',vparts={};
 const vid=()=>G.m+'-'+G.i;
-const vAudio=()=>{vctx=vctx||new (window.AudioContext||window.webkitAudioContext)();vctx.resume();return vctx};
+const vAudio=()=>{if(vctx&&vctx.state!=='running'&&vctx.state!=='suspended'){vctx.close();vctx=null}vctx=vctx||new (window.AudioContext||window.webkitAudioContext)();vctx.resume();return vctx};
 /* play through a normal audio player, as a WAV file built in memory */
 const vPlayer=new Audio();
 function vPlay(data){
@@ -2197,17 +2197,17 @@ const vSession=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}c
 function vKeep(src,rate){
   const step=rate/RATE,out=new Int8Array(Math.min(RATE*4,src.length/step|0));
   let peak=0;for(const v of src)peak=Math.max(peak,Math.abs(v));
-  if(peak<.005||!out.length){vmine=null;return say('No sound was recorded. Check the microphone and retry.')}
-  out.forEach((_,i)=>out[i]=Math.round(src[i*step|0]/Math.max(peak,.05)*127));
-  vmine=out;say('');
+  if(peak<.001||!out.length){vmine=null;return false}
+  out.forEach((_,i)=>out[i]=Math.round(src[i*step|0]/Math.max(peak,.01)*127));
+  vmine=out;vErr='';say('');return true;
 }
 /* backup: the phone's own recorder, for browsers that block the microphone */
 const vFile=document.createElement('input');vFile.type='file';vFile.accept='audio/*';vFile.setAttribute('capture','');vFile.hidden=true;document.body.append(vFile);
-let vBackup=false,vBusy=false,vFileKey='';
+let vErr='',vBackup=false,vBusy=false,vFileKey='';
 vFile.onchange=async()=>{
   const f=vFile.files[0];vFile.value='';if(!f)return;
   try{const buf=await vAudio().decodeAudioData(await f.arrayBuffer());
-    if(G&&G.type==='v'&&vid()===vFileKey)vKeep(buf.getChannelData(0),buf.sampleRate);
+    if(G&&G.type==='v'&&vid()===vFileKey)if(!vKeep(buf.getChannelData(0),buf.sampleRate))say(vErr='That audio is silent. Try again.');
   }catch(e){say('That audio file could not be read.')}
   render();
 };
@@ -2220,16 +2220,27 @@ async function vRecord(){
   catch(e){vSession('auto');vBusy=false;vBackup=true;say('Microphone blocked ('+e.name+'). Tap record again to use your phone recorder.');return}
   vBusy=false;
   const key=vid(),chunks=[],node=ctx.createMediaStreamSource(stream),tap=ctx.createScriptProcessor(4096,1,1);
+  /* second recorder, used if the first one hears nothing */
+  const parts=[];let rec=null,recDone=Promise.resolve();
+  try{rec=new MediaRecorder(stream);rec.ondataavailable=e=>parts.push(e.data);recDone=new Promise(r=>rec.onstop=r);rec.start()}catch(e){rec=null}
   const mr=vmr={stream,state:'recording',stop(){
     if(this.state!=='recording')return;this.state='inactive';
-    tap.onaudioprocess=null;node.disconnect();tap.disconnect();stream.getTracks().forEach(t=>t.stop());vSession('playback');
+    tap.onaudioprocess=null;try{rec&&rec.state!=='inactive'&&rec.stop()}catch(e){}node.disconnect();tap.disconnect();stream.getTracks().forEach(t=>t.stop());vSession('playback');
     this.onstop&&this.onstop();
-  },onstop(){
-    vmr=null;
-    if(!G||G.type!=='v'||vid()!==key)return;
+  },async onstop(){
+    if(!G||G.type!=='v'||vid()!==key){vmr=null;return}
     const all=new Float32Array(chunks.reduce((n,c)=>n+c.length,0));let at=0;
     chunks.forEach(c=>{all.set(c,at);at+=c.length});
-    vKeep(all,ctx.sampleRate);render();
+    let ok=vKeep(all,ctx.sampleRate),why='';
+    if(!ok&&rec)try{
+      await Promise.race([recDone,new Promise(r=>setTimeout(r,1500))]);
+      const buf=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());
+      ok=vKeep(buf.getChannelData(0),buf.sampleRate);
+    }catch(e){why=' '+e.name}
+    if(vmr!==mr)return;
+    vmr=null;
+    if(!ok){vBackup=true;say(vErr=`Mic gave no sound (${ctx.state}, ${all.length} samples${why}). Tap record to use your phone recorder.`)}
+    render();
   }};
   tap.onaudioprocess=e=>{
     if(vmr!==mr)return;
@@ -2312,7 +2323,7 @@ $('vsend').onclick=()=>{
   const w=$('vword').value.trim();
   if(vmr)return say('Tap Stop recording first.');
   if(!w)return say('Type the word in the box first.');
-  if(!vmine)return say('Record your voice first.');
+  if(!vmine)return say(vErr||'Record your voice first.');
   if(!conn?.open)return say('Your friend is not connected yet.');
   clips[vid()]=vmine.slice().reverse();vShip(vid());vmine=null;say('');
   vPush({stage:'guess',word:w});
