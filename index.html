@@ -1325,11 +1325,11 @@ function heard(d){
     ask={...d,name};$('tgAsk').hidden=false;if(d.t==='invite')sfx('invite');else buzz(30);
     $('tgAsk').querySelector('p').textContent=d.t==='pair'?name+' wants to pair with you.':name+' invites you to play '+NAMES[d.kind]+'.';
     clearTimeout(askTimer);if(d.t==='invite')askTimer=setTimeout(closeAsk,9000);
-  }else if(d.t==='paired'&&d.from===wanted){wanted='';setMate({code:d.from,name});say('Paired with '+name+'.')}
+  }else if(d.t==='paired'&&d.from===wanted){wanted='';setMate({code:d.from,name});say('')}
   else if(d.t==='no'&&(known||d.from===wanted)){clearInterval(invTimer);say(name+' declined.')}
 }
 $('tgYes').onclick=()=>{const a=ask;if(!a||!needName())return;closeAsk();
-  if(a.t==='pair'){setMate({code:a.from,name:a.name});tell(a.from,{t:'paired'});say('Paired with '+a.name+'.')}
+  if(a.t==='pair'){setMate({code:a.from,name:a.name});tell(a.from,{t:'paired'});say('')}
   else{said.add(a.room);clearInterval(invTimer);tryJoin(a.room)}};
 $('tgNo').onclick=()=>{const a=ask;if(!a)return;closeAsk();if(a.room)said.add(a.room);tell(a.from,{t:'no'})};
 const oldCreate=$('create').onclick;
@@ -1441,33 +1441,46 @@ main{padding-bottom:88px}
 <button id="tgFab" aria-label="Chat" hidden>💬</button>
 <div id="tgToast" hidden></div>
 <div id="tgShade" hidden></div>
-<div id="tgChat" hidden><button type="button" id="tgClose" aria-label="Close chat">✕</button><div id="tgLog"></div><form id="tgForm"><input id="tgText" maxlength="200" placeholder="Message" autocomplete="off"><button class="pri">Send</button></form></div>
+<div id="tgChat" hidden><button type="button" id="tgClose" aria-label="Close chat">✕</button><div id="tgLog"></div><div id="tgQuote" hidden><span></span><button type="button" aria-label="Cancel reply">✕</button></div><form id="tgForm"><input id="tgText" maxlength="200" placeholder="Message" autocomplete="off"><button class="pri">Send</button></form></div>
 <script>
 /* ---------- chat and reactions ---------- */
 let toastTimer=0;
 const online=()=>!bot&&!!(conn?.open||mate);
-function bubble(text,mine){const d=document.createElement('div');d.textContent=text;if(mine)d.className='me';$('tgLog').append(d);$('tgLog').scrollTop=1e6;return d}
-function post(text,react){
-  const line=bubble(text,true),fail=()=>line.textContent=text+' (not delivered)';
-  if(conn?.open)return conn.send({chat:text,react});
+function bubble(text,mine,quote){const d=document.createElement('div');if(quote){const q=document.createElement('small');q.textContent=String(quote).slice(0,80);d.append(q)}d.append(text);d.dataset.text=text;if(mine)d.className='me';swipe(d);$('tgLog').append(d);$('tgLog').scrollTop=1e6;return d}
+let replyTo='';
+function setReply(t){replyTo=t.slice(0,80);$('tgQuote').hidden=!t;$('tgQuote').firstChild.textContent=replyTo;if(t)$('tgText').focus()}
+function swipe(d){let x=0,y=0,dx=0,on=false;
+  const end=ok=>{if(!on)return;on=false;d.style.transform='';if(ok&&dx>48){setReply(d.dataset.text);navigator.vibrate?.(15)}dx=0};
+  d.onpointerdown=e=>{on=true;x=e.clientX;y=e.clientY;dx=0;d.setPointerCapture(e.pointerId)};
+  d.onpointermove=e=>{if(!on||Math.abs(e.clientY-y)>Math.abs(e.clientX-x))return;dx=Math.max(0,Math.min(72,e.clientX-x));d.style.transform='translateX('+dx+'px)'};
+  d.onpointerup=()=>end(true);d.onpointercancel=()=>end(false);
+  d.ondblclick=()=>setReply(d.dataset.text)}
+function post(text,react,reply=''){
+  const line=bubble(text,true,reply),fail=()=>line.append(' (not delivered)');
+  if(conn?.open)return conn.send({chat:text,react,reply});
   if(!lobby?.open||!mate)return fail();
   const c=lobby.connect('towgether-'+mate.code,{serialization:'json',reliable:true}),t=setTimeout(fail,6000);
-  c.on('open',()=>{clearTimeout(t);c.send({t:'chat',from:myPair,name:myName(),chat:text,react});setTimeout(()=>c.close(),4000)});
+  c.on('open',()=>{clearTimeout(t);c.send({t:'chat',from:myPair,name:myName(),chat:text,react,reply});setTimeout(()=>c.close(),4000)});
 }
 function fly(e){const s=document.createElement('span');s.className='tgFly';s.textContent=e;document.body.append(s);setTimeout(()=>s.remove(),1800)}
 function got(d,name){
-  const text=String(d.chat).slice(0,200);bubble(text,false);sfx('point');
+  const text=String(d.chat).slice(0,200);bubble(text,false,d.reply);sfx('point');
   if(d.react)return fly(text.slice(0,4));
   if(!$('tgChat').hidden)return;
-  $('tgFab').classList.add('new');$('tgToast').textContent=name+': '+text;$('tgToast').hidden=false;
+  $('tgFab').classList.add('new');$('tgToast').textContent=name+': '+text;$('tgToast').hidden=false;nearFab();
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('tgToast').hidden=true,3500);
 }
 const oldHeard=heard;heard=function(d){if(d?.t!=='chat')return oldHeard(d);if(mate&&d.from===mate.code&&d.chat)got(d,mate.name)};
 const oldWire=wire;wire=function(c){oldWire(c);c.on('data',d=>{if(conn===c&&d.chat)got(d,oppName)})};
-function openChat(on){$('tgChat').hidden=$('tgShade').hidden=!on;if(on){$('tgFab').classList.remove('new');$('tgToast').hidden=true;$('tgLog').scrollTop=1e6}}
+/* show the preview right beside the chat button, wherever it is */
+function nearFab(){const r=$('tgFab').getBoundingClientRect(),t=$('tgToast').style,h=innerHeight;
+  t.right=Math.max(8,document.documentElement.clientWidth-r.right)+'px';
+  t.bottom=Math.max(14,Math.min(h-60,h-r.top+8))+'px'}
+addEventListener('scroll',()=>{if(!$('tgToast').hidden)nearFab()},{passive:true});
+function openChat(on){if(!on)setReply('');$('tgChat').hidden=$('tgShade').hidden=!on;if(on){$('tgFab').classList.remove('new');$('tgToast').hidden=true;$('tgLog').scrollTop=1e6}}
 $('tgFab').onclick=()=>openChat($('tgChat').hidden);$('tgToast').onclick=()=>openChat(true);
 $('tgClose').onclick=$('tgShade').onclick=()=>openChat(false);
-$('tgForm').onsubmit=e=>{e.preventDefault();const t=$('tgText').value.trim();if(t){post(t);$('tgText').value=''}};
+$('tgForm').onsubmit=e=>{e.preventDefault();const t=$('tgText').value.trim();if(t){post(t,0,replyTo);$('tgText').value='';setReply('')}};
 const bar=document.createElement('div');bar.id='tgReact';bar.hidden=true;$('exit').parentNode.before(bar);
 const SETS={win:['😎','🥳','😜','👑','💃'],lose:['😭','😤','🫡','👏','🔁'],tie:['🤝','😅','🔥','👀','🔁']};
 let shownSet='';
@@ -2862,23 +2875,28 @@ const pzRender=render;render=function(){
 <script>
 /* ---------- Picture Puzzle ---------- */
 NAMES.pp='Picture Puzzle';
-const PP=("SU 🐀=Surat=City;JA 🍳=Japan=Country;👁️ 🏃=Iran=Country;🥫 ADA=Canada=Country;⛓️ 👁️=Chennai=City;👑 🧥=Rajkot=City;🐍 PUR=Nagpur=City;👂 PUR=Kanpur=City;🌲 🍎=Pineapple=Food;🥤 🫐=Strawberry=Food;🔥 🐶=Hotdog=Food;🍳 🎂=Pancake=Food;☕ 🎂=Cupcake=Food;👩 ☝️=Ladyfinger=Food;👨 GO=Mango=Food;🧈 🪰=Butterfly=Animal;⭐ 🐟=Starfish=Animal;🌊 🐴=Seahorse=Animal;🌧️ 🎀=Rainbow=Word;🚗 🐕=Carpet=Word;🌊 👦=Season=Word;🚪 🔔=Doorbell=Word;🔑 🛹=Keyboard=Word;🎵 📖=Notebook=Word;🍯 🌙=Honeymoon=Word;🦶 ⚽=Football=Sport;16 PUR=Solapur=City;IN 🚪=Indore=City;MY SORE=Mysore=City;O 👨=Oman=Country;Q BA=Cuba=Country;🕳️ AND=Holland=Country;💧 🍈=Watermelon=Food;🐉 🍓=Dragonfruit=Food;⭐ 🍓=Starfruit=Food;🧈 🥛=Buttermilk=Food;🧀 🎂=Cheesecake=Food;🌽 ❄️=Cornflakes=Food;🐱 🐟=Catfish=Animal;🐂 🐸=Bullfrog=Animal;🐉 🪰=Dragonfly=Animal;🔥 🪰=Firefly=Animal;🦷 🖌️=Toothbrush=Object;👂 💍=Earring=Object;☀️ 👓=Sunglasses=Object;✋ 👜=Handbag=Object;🛏️ 🏠=Bedroom=Home;🛁 🏠=Bathroom=Home;🌳 🏠=Treehouse=Home;💡 🏠=Lighthouse=Place;✈️ ⚓=Airport=Place;📚 🏬=Bookstore=Place;U 🧪=YouTube=Brand;🤸 🛒=Flipkart=Brand;🙂 📖=Facebook=Brand;🧺 ⚽=Basketball=Sport;✋ ⚽=Handball=Sport;🦶 👣=Footprint=Word;📖 🐛=Bookworm=Word;⏰ 🗼=Clocktower=Place;☀️ 🌼=Sunflower=Word;☀️ 🔥=Sunburn=Word;☀️ 🌅=Sunrise=Word;🌙 🚶=Moonwalk=Word;⭐ 💡=Starlight=Word;🔥 🧱=Firewall=Word;🔥 📍=Fireplace=Word;🔥 ⚒️=Firework=Word;💧 🍂=Waterfall=Word;💧 🛡️=Waterproof=Word;🌧️ 🌲=Rainforest=Word;❄️ 🍂=Snowfall=Word;🌪️ 🌬️=Whirlwind=Word;⚡ 🔩=Lightningbolt=Word;✋ ✍️=Handwriting=Word;✋ 🤝=Handshake=Word;👁️ 👀=Eyesight=Word;🦶 🪜=Footstep=Word;❤️ 💔=Heartbreak=Word;❤️ 🥁=Heartbeat=Word;📖 🔖=Bookmark=Word;📰 📄=Newspaper=Word;🔑 ⛓️=Keychain=Word;🔑 🕳️=Keyhole=Word;🚪 👣=Doorstep=Word;🚪 🧍=Doorman=Word;🛏️ ⏱️=Bedtime=Word;🏠 🔨=Homework=Word;🏠 🤒=Homesick=Word;🐝 🏠=Beehive=Word;🐦 🏠=Birdhouse=Word;🐶 🏠=Doghouse=Word;🧠 ⛈️=Brainstorm=Word;🍳 🍽️=Breakfast=Word;🥚 🐚=Eggshell=Word;🌍 🫨=Earthquake=Word;✈️ 🛬=Airplane=Word;🚗 🅿️=Carpark=Word;🚌 ✋=Busstop=Word;🛣️ 🚧=Roadblock=Word;🚂 🛤️=Railway=Word;🔙 🎒=Backpack=Word;🔝 🎩=Tophat=Word;⬇️ 🏙️=Downtown=Word;⬆️ 🪜=Upstairs=Word;🌃 🐴=Nightmare=Word;📅 🔚=Weekend=Word;🥜 🧈=Peanutbutter=Food;🌶️ 🧀=Chillicheese=Food;🍦 🥤=Icecreamsoda=Food;🍫 🎂=Chocolatecake=Food;🧄 🍞=Garlicbread=Food;🍅 🥣=Tomatosoup=Food;🥭 🥤=Mangoshake=Food;🍋 🥤=Lemonade=Food;🥛 🍫=Milkchocolate=Food;🧊 🍦=Icecream=Food;🍎 🥧=Applepie=Food;🥔 🍟=Potatochips=Food;🫖 ⏰=Teatime=Food;🍬 🌽=Sweetcorn=Food;🧂 💧=Saltwater=Food;🥥 💧=Coconutwater=Food;🍇 💧=Grapejuice=Food;🍊 🧃=Orangejuice=Food;🍯 🎂=Honeycake=Food;🧈 🍗=Butterchicken=Food;🧀 🍔=Cheeseburger=Food;🥚 🌯=Eggroll=Food;⚫ 🫐=Blackberry=Food;🔵 🫐=Blueberry=Food;🦁 🐟=Lionfish=Animal;⚔️ 🐟=Swordfish=Animal;🥇 🐟=Goldfish=Animal;🐝 🐦=Hummingbird=Animal;🪵 🐦=Woodpecker=Animal;⚫ 🐦=Blackbird=Animal;❄️ 🐆=Snowleopard=Animal;🌊 🦁=Sealion=Animal;🐄 👦=Cowboy=Animal;🌿 🦘=Grasshopper=Animal;🐞 👧=Ladybird=Animal;🐎 👟=Horseshoe=Animal;🦜 🐟=Parrotfish=Animal;✂️ 📄=Papercutter=Object;🖊️ 🔪=Penknife=Object;🦷 ⛏️=Toothpick=Object;🦷 🧴=Toothpaste=Object;💇 🖌️=Hairbrush=Object;💇 🌬️=Hairdryer=Object;💅 ✂️=Nailcutter=Object;🍵 🥄=Teaspoon=Object;🍵 🫖=Teapot=Object;🍽️ 🧼=Dishwasher=Object;👕 🧼=Washingmachine=Object;📱 🎗️=Phonecover=Object;🛏️ 📄=Bedsheet=Object;🪑 🚲=Wheelchair=Object;🧻 ⚖️=Paperweight=Object;🔦 💡=Flashlight=Object;⏰ 🔔=Alarmbell=Object;🌂 🧍=Umbrellastand=Object;💧 🍾=Waterbottle=Object;✉️ 📦=Letterbox=Object;🏫 🏠=Schoolhouse=Place;🛝 🌳=Playground=Place;🌊 🏖️=Seashore=Place;⛰️ 🔝=Hilltop=Place;🌾 🏡=Farmhouse=Place;🎬 🏛️=Cinemahall=Place;📮 🏢=Postoffice=Place;🚒 🚉=Firestation=Place;🚓 🚉=Policestation=Place;🍎 🛒=Fruitmarket=Place;🏊 🕳️=Swimmingpool=Place;🏐 🥅=Volleyball=Sport;🏓 🎾=Tabletennis=Sport;🛹 ⛸️=Skateboard=Sport;🥊 ⭕=Boxingring=Sport;⚾ 🦇=Baseballbat=Sport;🧗 ⛰️=Rockclimbing=Sport;🦏 🪲=Rhinobeetle=Animal;🐝 🍽️=Beeeater=Animal;🕷️ 🐒=Spidermonkey=Animal;📖 🗄️=Bookshelf=Object;🕯️ 🪔=Candlelamp=Object;👁️ 👓=Eyeglasses=Object;🔑 💍=Keyring=Object;🚪 🧶=Doormat=Object;🖊️ 📦=Pencilbox=Object;🛏️ 🛌=Bedroll=Object;✋ 🧣=Handkerchief=Object;🏠 🔝=Rooftop=Home;🍳 🏠=Cookhouse=Home;🪟 🪜=Windowsill=Home;🔙 🌳=Backyard=Home;🎱 🏊=Waterpolo=Sport;⛸️ 🧊=Iceskating=Sport;V 🐀=Virat=Cricketer;🚣 🎯=Rohit=Cricketer;☕ 💊=Kapil=Cricketer;HR ✔️=Hardik=Cricketer;SACH IN=Sachin=Cricketer;DHO NI=Dhoni=Cricketer;💥 RAH=Bumrah=Cricketer;SI 👑=Siraj=Cricketer;KUL 🪔=Kuldeep=Cricketer;RA 🕳️=Rahul=Cricketer;YUV 👑=Yuvraj=Cricketer;SHUBH 👨=Shubman=Cricketer;ASH 🏆=Ashwin=Cricketer;HAR 🛕=Harbhajan=Cricketer;🪓 R=Axar=Cricketer;SHA 🙋=Shami=Cricketer;☕ HAL=Chahal=Cricketer;SEH 🐕=Sehwag=Cricketer;💯 RAV=Sourav=Cricketer;A 0️⃣=Anil=Cricketer;RIN Q=Rinku=Cricketer;☀️ JU=Sanju=Cricketer;MI 🍽️=Mithali=Cricketer;ARSH 🪔=Arshdeep=Cricketer;JA DEJA=Jadeja=Cricketer;☀️ YA=Surya=Cricketer;SAL 👨=Salman=Celebrity;🥭 IR=Aamir=Celebrity;SHAH 🌳=Shahrukh=Celebrity;AK 🙈=Akshay=Celebrity;🏃 VEER=Ranveer=Celebrity;🏃 BIR=Ranbir=Celebrity;❤️ 🏆=Diljit=Celebrity;👎 👑=Badshah=Celebrity;V 🔑=Vicky=Celebrity;🚗 ✔️=Kartik=Celebrity;🐈 RINA=Katrina=Celebrity;🚗 ENA=Kareena=Celebrity;🔑 RA=Kiara=Celebrity;RAJNI 🌵=Rajinikanth=Celebrity;ARI 🏆=Arijit=Celebrity;NE 😂=Neha=Celebrity;MO 🦵=Mouni=Celebrity;⚔️ UN=Varun=Celebrity;SO 📛=Sonam=Celebrity;NO RA=Nora=Celebrity;K JOL=Kajol=Celebrity;SO 🆕=Sonu=Celebrity;PRIY 🔢=Priyanka=Celebrity;🪔 IKA=Deepika=Celebrity;A LIA=Alia=Celebrity;SHAH 🆔=Shahid=Celebrity;🔥 🦊=Firefox=Brand;🔴 🐂=Redbull=Brand;⭐ 💵=Starbucks=Brand;🍕 🛖=Pizzahut=Brand;🍔 👑=Burgerking=Brand;🔗 📥=Linkedin=Brand;🥅 🎬=Netflix=Brand;▶️ 🚉=Playstation=Brand;❓ 🆙=Whatsapp=Brand;📱 💸=Phonepe=Brand;🐘 🧺=Bigbasket=Brand;☀️ 🧵=Sunsilk=Brand;🔬 🧸=Microsoft=Brand;🫰 💬=Snapchat=Brand;ZO 🍅=Zomato=Brand;🧭=Disha=Celebrity;⭐ 🅰️=Tara=Celebrity;🐅=Tiger=Celebrity;📏=Rekha=Celebrity;🍯 🦁=Honeysingh=Celebrity;🚫 🅱️🆄=Tabu=Celebrity;🚗 AN=Karan=Celebrity;BOB 🐝=Bobby=Celebrity;AYUSH 👨=Ayushmann=Celebrity;MADHU RI=Madhuri=Celebrity;SHRAD DHA=Shraddha=Celebrity;👖=Pant=Cricketer;🌍=Prithvi=Cricketer;RAI 🚫=Raina=Cricketer;🙏 RA=Pujara=Cricketer;LUX 👨=Laxman=Cricketer;🧼 ⚖️=Washington=Cricketer;DRA 📹=Dravid=Cricketer;GAM 🍺=Gambhir=Cricketer;TI 🔒=Tilak=Cricketer;❤️ PREET=Harmanpreet=Cricketer;🏃 WAN=Dhawan=Cricketer;E SHAAN=Ishan=Cricketer;🧊 🏞️=Iceland=Country;~tie 🏞️=Thailand=Country;🚫 🛣️=Norway=Country;🦠 💯=Germany=Country;🇬🇧 🌧️=Ukraine=Country;🍬 DEN=Sweden=Country;DEN ✔️=Denmark=Country;NE 👬=Nepal=Country;👁️ 🪨=Iraq=Country;🏬 🤿=Maldives=Country;🎤 A PUR=Singapore=Country;🦈 🏞️=Finland=Country;Q ⭐=Qatar=Country;🔟 YA=Kenya=Country;🌬️ 📞=Airtel=Brand;👋 👋=Tata=Brand;⛰️ 💧=Mountaindew=Brand;👍 🔝=Thumbsup=Brand;👍 📅=Goodday=Brand;🙈 🔍=Hideandseek=Brand;KIT 🐱=Kitkat=Brand;5️⃣ ⭐=Fivestar=Brand;🔴 MI=Redmi=Brand;1️⃣ ➕=Oneplus=Brand;🕊️=Dove=Brand;🐚=Shell=Brand;🍎=Apple=Brand;🐫=Camel=Brand;🚇=Subway=Brand;💧 📦=Dropbox=Brand;G 📧=Gmail=Brand;⚡ 🛤️=Fastrack=Brand;🦸=Hero=Brand;🛟=Lifebuoy=Brand;🚣=Boat=Brand;📢=Noise=Brand;🏄 XL=Surfexcel=Brand;HAR 📸=Harpic=Brand;COL ⛩️=Colgate=Brand;🧚=Sprite=Brand;🍕=Slice=Brand;🪟=Windows=Brand;🤖=Android=Brand;👍 🤺=Goodknight=Brand;🐯 🦈=Tigershark=Animal;🐘 🦭=Elephantseal=Animal;🌳 🐸=Treefrog=Animal;🏠 🪰=Housefly=Animal;👑 🐍=Kingcobra=Animal;🔴 🐼=Redpanda=Animal;🌊 🐢=Seaturtle=Animal;🕷️ 🦀=Spidercrab=Animal;🐀 🐍=Ratsnake=Animal;🐎 🪰=Horsefly=Animal;INSTA ⚖️=Instagram=Brand;TELE ⚖️=Telegram=Brand;🫰 🤝=Snapdeal=Brand;👑 🎣=Kingfisher=Brand;🆓 ⚡=Freecharge=Brand;🐄 🥛=Dairymilk=Brand;🔵 ⭐=Bluestar=Brand;☀️ 🍽️=Sunfeast=Brand;ANU 🌴=Anupam=Celebrity;🦘 NA=Kangana=Celebrity;V 🪔=Vidya=Celebrity;SID ❤️=Sidharth=Celebrity;☀️ E=Sunny=Celebrity;PRA 🚌=Prabhas=Celebrity;YA 🤫=Yash=Celebrity;☀️ NIDHI=Sunidhi=Celebrity;🍀 NOW=Lucknow=City;DEL 👋=Delhi=City;GO 🅰️=Goa=City;🏃 CHI=Ranchi=City;🚲 NER=Bikaner=City;👨 ALI=Manali=City;🫙 NAGAR=Jamnagar=City;BA ROD 🅰️=Baroda=City;🦃=Turkey=Country;🌶️=Chile=Country;S 🤕=Spain=Country;PO 🏞️=Poland=Country;😋=Hungary=Country;👨‍🌾=Mali=Country;CHIN 🅰️=China=Country;📷 ROON=Cameroon=Country;IR 🪭=Irfan=Cricketer;U 🕸️=Umesh=Cricketer;☀️ 🚪=Sundar=Cricketer;🌦️ RAJ=Ruturaj=Cricketer;MU 💇=Mukesh=Cricketer;YU 🧣=Yusuf=Cricketer;DIN ESH=Dinesh=Cricketer;NATA 👑=Natarajan=Cricketer;💥 🌽=Popcorn=Food;🏖️ 🧙‍♀️=Sandwich=Food;🥚 🌱=Eggplant=Food;❄️ ☕=Coldcoffee=Food;🍇 🥗=Fruitsalad=Food;🍖 ⚽=Meatball=Food;🍯 💧=Honeydew=Food;🧈 🍞=Butterbread=Food;🚪 🛣️=Doorway=Home;👀 💼=Staircase=Home;💪 🪑=Armchair=Home;📚 💼=Bookcase=Home;☕ 🛹=Cupboard=Home;💡 ⛱️=Lampshade=Home;🚿 🗣️=Showerhead=Home;🚪 🔒=Doorlock=Home;👄 🏒=Lipstick=Object;🧱 🕰️=Wallclock=Object;🌧️ 🧥=Raincoat=Object;✋ ⌚=Wristwatch=Object;🗣️ 📱=Headphone=Object;💅 ✨=Nailpolish=Object;🧼 📦=Soapbox=Object;🖊️ 🧍=Penstand=Object;🧸 🏬=Toyshop=Place;☕ 🏬=Coffeeshop=Place;💈 🏬=Barbershop=Place;🟢 🏠=Greenhouse=Place;💧 🏞️=Waterpark=Place;🍬 🏬=Sweetshop=Place;🌸 🛒=Flowermarket=Place;🛤️ 🚉=Railwaystation=Place;🐎 🚴=Horseriding=Sport;⬆️ 🦘=Highjump=Sport;📏 🦘=Longjump=Sport;💪 🤼=Armwrestling=Sport;❄️ 🛹=Snowboard=Sport;🪁 🏄=Kitesurfing=Sport;⚖️ 🏋️=Weightlifting=Sport;🚗 🏁=Carracing=Sport;☀️ 💡=Sunlight=Word;🌙 💡=Moonlight=Word;⏰ 🪑=Timetable=Word;👥 💼=Teamwork=Word;❄️ 👨=Snowman=Word;👁️ ⚽=Eyeball=Word;🍯 🐝=Honeybee=Word;🌞 💭=Daydream=Word;🐯 🐝=Tigerbee=Animal;👩 🌍=Mamaearth=Brand;RAVE NA=Raveena=Celebrity;SHIM LA=Shimla=City;🥭 LIA=Mongolia=Country;SHREY S=Shreyas=Cricketer;🧀 🍕=Cheesepizza=Food;🔥 🧯=Firealarm=Home;👁️ 🖊️=Eyeliner=Object;🚂 🚉=Trainstation=Place;🚴 🏁=Cyclerace=Sport;🌧️ 👢=Rainboot=Word;🦅 🦉=Eagleowl=Animal;🔵 🎯=Bluedart=Brand;JU HI=Juhi=Celebrity;PU NE=Pune=City;LAOS 🅰️=Laos=Country;RISH 🅰️🅱️=Rishabh=Cricketer;🍚 🥣=Ricebowl=Food;🛏️ 💡=Bedlamp=Home;🌫️ 🍳=Dustpan=Object;🚌 🏚️=Busdepot=Place;🏃 🏁=Running=Sport;🔥 🥊=Firefighter=Word;🌳 🐦=Treepie=Animal;📖 🎭=Bookmyshow=Brand;AJ A=Ajay=Celebrity;A 🌧️=Abu=City;TO GO=Togo=Country;YA 🛡️=Yashasvi=Cricketer;🌽 🍞=Cornbread=Food;🪟 🧊=Windowpane=Home;👕 🪝=Clothhanger=Object;🏇 🛣️=Racecourse=Place;🪂 🤿=Skydiving=Sport;🌱 〰️=Lifeline=Word;🐭 🦌=Mousedeer=Animal;7️⃣ 🆙=Sevenup=Brand;ANIL 🅰️ PUR=Anilkapoor=Celebrity;NA 👃=Nashik=City;CHAD 👨=Chad=Country;ZA HEER 💎=Zaheer=Cricketer;🥥 🍪=Coconutcookie=Food;🚽 📄=Toiletpaper=Home;🧵 🪡=Needlethread=Object;🚢 ⚓=Shipyard=Place;🌊 🏄=Surfing=Sport;🌙 💭=Nightdream=Word;🐘 🐦=Elephantbird=Animal;📤 💬=Sharechat=Brand;GOVIN DA=Govinda=Celebrity;KO 🫖=Kota=City;MAL 🅰️=Malta=Country;KUM BLE=Anilkumble=Cricketer;🍋 🍚=Lemonrice=Food;🧱 🧱=Brickwall=Home;✂️ 🪡=Sewingkit=Object;🧊 🥅=Icerink=Place;🏹 🎯=Archery=Sport;👂 👂=Hearing=Word;🐍 🦅=Snakeeagle=Animal;🔴 🏷️=Redtape=Brand;SUN IL=Sunil=Celebrity;MUM 🅱️🅰️I=Mumbai=City;PERU 🅾️=Peru=Country;GANG 👑=Ganguly=Cricketer;🥭 🍦=Mangoicecream=Food;🏠 🔑=Housekey=Home;📎 📄=Paperclip=Object;🥛 🏭=Milkfactory=Place;♟️ 👑=Chess=Sport;⏰ 👷=Overtime=Word;🌊 🐍=Seasnake=Animal;🔴 🌶️=Redchief=Brand;PAN KAJ=Pankaj=Celebrity;PAT 🅽🅰️=Patna=City;FIJI 🌊=Fiji=Country;MA YANK=Mayank=Cricketer;🧅 🥣=Onionsoup=Food;🚪 🖐️=Doorhandle=Home;🖊️ 🗡️=Penblade=Object;🐟 🛒=Fishmarket=Place;🏋️ 💪=Powerlifting=Sport;🏠 👩=Housewife=Word;🌊 🐮=Seacow=Animal;👑 🏞️=Kingsland=Brand;BHU MI=Bhumi=Celebrity;RAJ 🛣️=Rajpath=City;SU DAN=Sudan=Country;KE DAR=Kedar=Cricketer;🥔 🥗=Potatosalad=Food;🛋️ 🛏️=Sofabed=Home;🧲 🚪=Doormagnet=Object;📚 🏠=Library=Place;🚤 🏁=Boatracing=Sport;📖 🏪=Bookshop=Word;🐝 🦅=Honeybuzzard=Animal;👍 📆=Goodyear=Brand;KRI T=Kriti=Celebrity;A JMER=Ajmer=City;BEL 🔔 JIUM=Belgium=Country;SMRI T=Smriti=Cricketer;🍌 🍟=Bananachips=Food;📺 🗄️=TVcabinet=Home;🗑️ 🛍️=Trashbag=Object;👮 🏠=Policehouse=Place;⛷️ ❄️=Skiing=Sport;🤝 🤝=Friendship=Word;👓 🐍=Spectacledcobra=Animal;☁️ 9️⃣=Cloudnine=Brand;TAAP C=Taapsee=Celebrity;VA 🅿️=Vapi=City;AUS 🚆=Austria=Country;JEM 👩=Jemimah=Cricketer;🍫 🥛=Chocolatemilk=Food;👟 🗄️=Shoerack=Home;🔋 🏦=Powerbank=Object;🏥 🛏️=Hospitalward=Place;🤿 🌊=Scubadiving=Sport;🌍 🗺️=Worldmap=Word;🦌 🪲=Stagbeetle=Animal;🔵 🦷=Bluetooth=Brand;SHRE YA=Shreya=Celebrity;A NAND=Anand=City;IT 🅰️ LEE=Italy=Country;SHAF ALI=Shafali=Cricketer;🍎 🧃=Applejuice=Food;🧥 🪝=Coathook=Home;🖱️ 🟦=Mousepad=Object;⛽ 🚉=Petrolstation=Place;🏏 ⚽=Cricketball=Sport;💡 🧠=Brightmind=Word;🐺 🕷️=Wolfspider=Animal;▶️ 🏬=Playstore=Brand;KI SHORE 🔊=Kishore=Celebrity;BHU 👖=Bhuj=City;FRANCE 🗼=France=Country;DEEP T=Deepti=Cricketer;🍯 🍋=Honeylemon=Food;🌙 💡🛏️=Nightlamp=Home;⌨️ 🧹=Keyboardbrush=Object;🎡 🏞️=Funpark=Place;🏒 🧊=Icehockey=Sport;❄️ ⚽=Snowball=Word;🐂 🦈=Bullshark=Animal;🌊 🗺️=Seaworld=Brand;UD IT=Udit=Celebrity;DAM AN=Daman=City;EGG 🧻=Egypt=Country;RICH 🅰️=Richa=Cricketer;🥜 🍫=Nutchocolate=Food;🍽️ 🪑=Diningchair=Home;📷 🧍=Camerastand=Object;🐘 🏞️=Zoo=Place;🥋 🥊=Kickboxing=Sport;🌞 🕶️=Sunshade=Word;🔨 🦈=Hammerhead=Animal;🔴 🚌=Redbus=Brand;SHAN 🅰️=Shaan=Celebrity;JUNA 🏰=Junagadh=City;RUSH 🅰️=Russia=Country;RENU K=Renuka=Cricketer;🍓 🍨=Strawberrysundae=Food;🧺 🛏️=Laundrybasket=Home;🕶️ 📦=Glasscase=Object;🌹 🏡=Rosegarden=Place;🎳 📌=Bowling=Sport;🌧️ 💧=Raindrop=Word;🌙 🐟=Moonfish=Animal;🚀=Jio=Brand").split(';').map(x=>x.split('='));
+const PP=("SU 🐀=Surat=City;JA 🍳=Japan=Country;👁️ 🏃=Iran=Country;🥫 ADA=Canada=Country;⛓️ 👁️=Chennai=City;👑 🧥=Rajkot=City;🐍 PUR=Nagpur=City;👂 PUR=Kanpur=City;🌲 🍎=Pineapple=Food;🥤 🫐=Strawberry=Food;🔥 🐶=Hotdog=Food;🍳 🎂=Pancake=Food;☕ 🎂=Cupcake=Food;👩 ☝️=Ladyfinger=Food;👨 GO=Mango=Food;🧈 🪰=Butterfly=Animal;⭐ 🐟=Starfish=Animal;🌊 🐴=Seahorse=Animal;🌧️ 🎀=Rainbow=Word;🚗 🐕=Carpet=Word;🌊 👦=Season=Word;🚪 🔔=Doorbell=Word;🔑 🛹=Keyboard=Word;🎵 📖=Notebook=Word;🍯 🌙=Honeymoon=Word;🦶 ⚽=Football=Sport;IN 🚪=Indore=City;O 👨=Oman=Country;🕳️ AND=Holland=Country;💧 🍈=Watermelon=Food;🐉 🍓=Dragonfruit=Food;⭐ 🍓=Starfruit=Food;🧈 🥛=Buttermilk=Food;🧀 🎂=Cheesecake=Food;🌽 ❄️=Cornflakes=Food;🐱 🐟=Catfish=Animal;🐂 🐸=Bullfrog=Animal;🐉 🪰=Dragonfly=Animal;🔥 🪰=Firefly=Animal;🦷 🖌️=Toothbrush=Object;👂 💍=Earring=Object;☀️ 👓=Sunglasses=Object;✋ 👜=Handbag=Object;🛏️ 🏠=Bedroom=Home;🛁 🏠=Bathroom=Home;🌳 🏠=Treehouse=Home;💡 🏠=Lighthouse=Place;✈️ ⚓=Airport=Place;📚 🏬=Bookstore=Place;U 🧪=YouTube=Brand;🤸 🛒=Flipkart=Brand;🙂 📖=Facebook=Brand;🧺 ⚽=Basketball=Sport;✋ ⚽=Handball=Sport;🦶 👣=Footprint=Word;📖 🐛=Bookworm=Word;⏰ 🗼=Clocktower=Place;☀️ 🌼=Sunflower=Word;☀️ 🔥=Sunburn=Word;☀️ 🌅=Sunrise=Word;🌙 🚶=Moonwalk=Word;⭐ 💡=Starlight=Word;🔥 🧱=Firewall=Word;🔥 📍=Fireplace=Word;🔥 ⚒️=Firework=Word;💧 🍂=Waterfall=Word;💧 🛡️=Waterproof=Word;🌧️ 🌲=Rainforest=Word;❄️ 🍂=Snowfall=Word;🌪️ 🌬️=Whirlwind=Word;⚡ 🔩=Lightningbolt=Word;✋ ✍️=Handwriting=Word;✋ 🤝=Handshake=Word;👁️ 👀=Eyesight=Word;🦶 🪜=Footstep=Word;❤️ 💔=Heartbreak=Word;❤️ 🥁=Heartbeat=Word;📖 🔖=Bookmark=Word;📰 📄=Newspaper=Word;🔑 ⛓️=Keychain=Word;🔑 🕳️=Keyhole=Word;🚪 👣=Doorstep=Word;🚪 🧍=Doorman=Word;🛏️ ⏱️=Bedtime=Word;🏠 🔨=Homework=Word;🏠 🤒=Homesick=Word;🐝 🏠=Beehive=Word;🐦 🏠=Birdhouse=Word;🐶 🏠=Doghouse=Word;🧠 ⛈️=Brainstorm=Word;🍳 🍽️=Breakfast=Word;🥚 🐚=Eggshell=Word;🌍 🫨=Earthquake=Word;✈️ 🛬=Airplane=Word;🚗 🅿️=Carpark=Word;🚌 ✋=Busstop=Word;🛣️ 🚧=Roadblock=Word;🚂 🛤️=Railway=Word;🔙 🎒=Backpack=Word;🔝 🎩=Tophat=Word;⬇️ 🏙️=Downtown=Word;⬆️ 🪜=Upstairs=Word;🌃 🐴=Nightmare=Word;📅 🔚=Weekend=Word;🥜 🧈=Peanutbutter=Food;🌶️ 🧀=Chillicheese=Food;🍦 🥤=Icecreamsoda=Food;🍫 🎂=Chocolatecake=Food;🧄 🍞=Garlicbread=Food;🍅 🥣=Tomatosoup=Food;🥭 🥤=Mangoshake=Food;🍋 🥤=Lemonade=Food;🥛 🍫=Milkchocolate=Food;🧊 🍦=Icecream=Food;🍎 🥧=Applepie=Food;🥔 🍟=Potatochips=Food;🫖 ⏰=Teatime=Food;🍬 🌽=Sweetcorn=Food;🧂 💧=Saltwater=Food;🥥 💧=Coconutwater=Food;🍇 💧=Grapejuice=Food;🍊 🧃=Orangejuice=Food;🍯 🎂=Honeycake=Food;🧈 🍗=Butterchicken=Food;🧀 🍔=Cheeseburger=Food;🥚 🌯=Eggroll=Food;⚫ 🫐=Blackberry=Food;🔵 🫐=Blueberry=Food;🦁 🐟=Lionfish=Animal;⚔️ 🐟=Swordfish=Animal;🥇 🐟=Goldfish=Animal;🐝 🐦=Hummingbird=Animal;🪵 🐦=Woodpecker=Animal;⚫ 🐦=Blackbird=Animal;❄️ 🐆=Snowleopard=Animal;🌊 🦁=Sealion=Animal;🐄 👦=Cowboy=Animal;🌿 🦘=Grasshopper=Animal;🐞 👧=Ladybird=Animal;🐎 👟=Horseshoe=Animal;🦜 🐟=Parrotfish=Animal;✂️ 📄=Papercutter=Object;🖊️ 🔪=Penknife=Object;🦷 ⛏️=Toothpick=Object;🦷 🧴=Toothpaste=Object;💇 🖌️=Hairbrush=Object;💇 🌬️=Hairdryer=Object;💅 ✂️=Nailcutter=Object;🍵 🥄=Teaspoon=Object;🍵 🫖=Teapot=Object;🍽️ 🧼=Dishwasher=Object;👕 🧼=Washingmachine=Object;📱 🎗️=Phonecover=Object;🛏️ 📄=Bedsheet=Object;🪑 🚲=Wheelchair=Object;🧻 ⚖️=Paperweight=Object;🔦 💡=Flashlight=Object;⏰ 🔔=Alarmbell=Object;🌂 🧍=Umbrellastand=Object;💧 🍾=Waterbottle=Object;✉️ 📦=Letterbox=Object;🏫 🏠=Schoolhouse=Place;🛝 🌳=Playground=Place;🌊 🏖️=Seashore=Place;⛰️ 🔝=Hilltop=Place;🌾 🏡=Farmhouse=Place;🎬 🏛️=Cinemahall=Place;📮 🏢=Postoffice=Place;🚒 🚉=Firestation=Place;🚓 🚉=Policestation=Place;🍎 🛒=Fruitmarket=Place;🏊 🕳️=Swimmingpool=Place;🏐 🥅=Volleyball=Sport;🏓 🎾=Tabletennis=Sport;🛹 ⛸️=Skateboard=Sport;🥊 ⭕=Boxingring=Sport;⚾ 🦇=Baseballbat=Sport;🧗 ⛰️=Rockclimbing=Sport;🦏 🪲=Rhinobeetle=Animal;🐝 🍽️=Beeeater=Animal;🕷️ 🐒=Spidermonkey=Animal;📖 🗄️=Bookshelf=Object;🕯️ 🪔=Candlelamp=Object;👁️ 👓=Eyeglasses=Object;🔑 💍=Keyring=Object;🚪 🧶=Doormat=Object;🖊️ 📦=Pencilbox=Object;🛏️ 🛌=Bedroll=Object;✋ 🧣=Handkerchief=Object;🏠 🔝=Rooftop=Home;🍳 🏠=Cookhouse=Home;🪟 🪜=Windowsill=Home;🔙 🌳=Backyard=Home;🎱 🏊=Waterpolo=Sport;⛸️ 🧊=Iceskating=Sport;V 🐀=Virat=Cricketer;🚣 🎯=Rohit=Cricketer;☕ 💊=Kapil=Cricketer;HR ✔️=Hardik=Cricketer;💥 RAH=Bumrah=Cricketer;SI 👑=Siraj=Cricketer;KUL 🪔=Kuldeep=Cricketer;RA 🕳️=Rahul=Cricketer;YUV 👑=Yuvraj=Cricketer;SHUBH 👨=Shubman=Cricketer;ASH 🏆=Ashwin=Cricketer;HAR 🛕=Harbhajan=Cricketer;🪓 R=Axar=Cricketer;SHA 🙋=Shami=Cricketer;☕ HAL=Chahal=Cricketer;SEH 🐕=Sehwag=Cricketer;💯 RAV=Sourav=Cricketer;A 0️⃣=Anil=Cricketer;☀️ JU=Sanju=Cricketer;MI 🍽️=Mithali=Cricketer;ARSH 🪔=Arshdeep=Cricketer;☀️ YA=Surya=Cricketer;SAL 👨=Salman=Celebrity;🥭 IR=Aamir=Celebrity;SHAH 🌳=Shahrukh=Celebrity;AK 🙈=Akshay=Celebrity;🏃 VEER=Ranveer=Celebrity;🏃 BIR=Ranbir=Celebrity;❤️ 🏆=Diljit=Celebrity;👎 👑=Badshah=Celebrity;V 🔑=Vicky=Celebrity;🚗 ✔️=Kartik=Celebrity;🐈 RINA=Katrina=Celebrity;🚗 ENA=Kareena=Celebrity;🔑 RA=Kiara=Celebrity;RAJNI 🌵=Rajinikanth=Celebrity;ARI 🏆=Arijit=Celebrity;NE 😂=Neha=Celebrity;MO 🦵=Mouni=Celebrity;⚔️ UN=Varun=Celebrity;SO 📛=Sonam=Celebrity;SO 🆕=Sonu=Celebrity;PRIY 🔢=Priyanka=Celebrity;🪔 IKA=Deepika=Celebrity;SHAH 🆔=Shahid=Celebrity;🔥 🦊=Firefox=Brand;🔴 🐂=Redbull=Brand;⭐ 💵=Starbucks=Brand;🍕 🛖=Pizzahut=Brand;🍔 👑=Burgerking=Brand;🔗 📥=Linkedin=Brand;🥅 🎬=Netflix=Brand;▶️ 🚉=Playstation=Brand;❓ 🆙=Whatsapp=Brand;📱 💸=Phonepe=Brand;🐘 🧺=Bigbasket=Brand;☀️ 🧵=Sunsilk=Brand;🔬 🧸=Microsoft=Brand;🫰 💬=Snapchat=Brand;ZO 🍅=Zomato=Brand;🧭=Disha=Celebrity;⭐ 🅰️=Tara=Celebrity;🐅=Tiger=Celebrity;📏=Rekha=Celebrity;🍯 🦁=Honeysingh=Celebrity;🚫 🅱️🆄=Tabu=Celebrity;🚗 AN=Karan=Celebrity;BOB 🐝=Bobby=Celebrity;AYUSH 👨=Ayushmann=Celebrity;👖=Pant=Cricketer;🌍=Prithvi=Cricketer;RAI 🚫=Raina=Cricketer;🙏 RA=Pujara=Cricketer;LUX 👨=Laxman=Cricketer;🧼 ⚖️=Washington=Cricketer;DRA 📹=Dravid=Cricketer;GAM 🍺=Gambhir=Cricketer;TI 🔒=Tilak=Cricketer;❤️ PREET=Harmanpreet=Cricketer;🏃 WAN=Dhawan=Cricketer;🧊 🏞️=Iceland=Country;~tie 🏞️=Thailand=Country;🚫 🛣️=Norway=Country;🦠 💯=Germany=Country;🇬🇧 🌧️=Ukraine=Country;🍬 DEN=Sweden=Country;DEN ✔️=Denmark=Country;NE 👬=Nepal=Country;👁️ 🪨=Iraq=Country;🏬 🤿=Maldives=Country;🎤 A PUR=Singapore=Country;🦈 🏞️=Finland=Country;Q ⭐=Qatar=Country;🔟 YA=Kenya=Country;🌬️ 📞=Airtel=Brand;👋 👋=Tata=Brand;⛰️ 💧=Mountaindew=Brand;👍 🔝=Thumbsup=Brand;👍 📅=Goodday=Brand;🙈 🔍=Hideandseek=Brand;KIT 🐱=Kitkat=Brand;5️⃣ ⭐=Fivestar=Brand;🔴 MI=Redmi=Brand;1️⃣ ➕=Oneplus=Brand;🕊️=Dove=Brand;🐚=Shell=Brand;🍎=Apple=Brand;🐫=Camel=Brand;🚇=Subway=Brand;💧 📦=Dropbox=Brand;G 📧=Gmail=Brand;⚡ 🛤️=Fastrack=Brand;🦸=Hero=Brand;🛟=Lifebuoy=Brand;🚣=Boat=Brand;📢=Noise=Brand;🏄 XL=Surfexcel=Brand;HAR 📸=Harpic=Brand;COL ⛩️=Colgate=Brand;🧚=Sprite=Brand;🍕=Slice=Brand;🪟=Windows=Brand;🤖=Android=Brand;👍 🤺=Goodknight=Brand;🐯 🦈=Tigershark=Animal;🐘 🦭=Elephantseal=Animal;🌳 🐸=Treefrog=Animal;🏠 🪰=Housefly=Animal;👑 🐍=Kingcobra=Animal;🔴 🐼=Redpanda=Animal;🌊 🐢=Seaturtle=Animal;🕷️ 🦀=Spidercrab=Animal;🐀 🐍=Ratsnake=Animal;🐎 🪰=Horsefly=Animal;INSTA ⚖️=Instagram=Brand;TELE ⚖️=Telegram=Brand;🫰 🤝=Snapdeal=Brand;👑 🎣=Kingfisher=Brand;🆓 ⚡=Freecharge=Brand;🐄 🥛=Dairymilk=Brand;🔵 ⭐=Bluestar=Brand;☀️ 🍽️=Sunfeast=Brand;ANU 🌴=Anupam=Celebrity;🦘 NA=Kangana=Celebrity;V 🪔=Vidya=Celebrity;SID ❤️=Sidharth=Celebrity;☀️ E=Sunny=Celebrity;PRA 🚌=Prabhas=Celebrity;YA 🤫=Yash=Celebrity;☀️ NIDHI=Sunidhi=Celebrity;🍀 NOW=Lucknow=City;DEL 👋=Delhi=City;GO 🅰️=Goa=City;🏃 CHI=Ranchi=City;🚲 NER=Bikaner=City;👨 ALI=Manali=City;🫙 NAGAR=Jamnagar=City;BA ROD 🅰️=Baroda=City;🦃=Turkey=Country;🌶️=Chile=Country;S 🤕=Spain=Country;PO 🏞️=Poland=Country;😋=Hungary=Country;👨‍🌾=Mali=Country;CHIN 🅰️=China=Country;📷 ROON=Cameroon=Country;IR 🪭=Irfan=Cricketer;U 🕸️=Umesh=Cricketer;☀️ 🚪=Sundar=Cricketer;🌦️ RAJ=Ruturaj=Cricketer;MU 💇=Mukesh=Cricketer;YU 🧣=Yusuf=Cricketer;NATA 👑=Natarajan=Cricketer;💥 🌽=Popcorn=Food;🏖️ 🧙‍♀️=Sandwich=Food;🥚 🌱=Eggplant=Food;❄️ ☕=Coldcoffee=Food;🍇 🥗=Fruitsalad=Food;🍖 ⚽=Meatball=Food;🍯 💧=Honeydew=Food;🧈 🍞=Butterbread=Food;🚪 🛣️=Doorway=Home;👀 💼=Staircase=Home;💪 🪑=Armchair=Home;📚 💼=Bookcase=Home;☕ 🛹=Cupboard=Home;💡 ⛱️=Lampshade=Home;🚿 🗣️=Showerhead=Home;🚪 🔒=Doorlock=Home;👄 🏒=Lipstick=Object;🧱 🕰️=Wallclock=Object;🌧️ 🧥=Raincoat=Object;✋ ⌚=Wristwatch=Object;🗣️ 📱=Headphone=Object;💅 ✨=Nailpolish=Object;🧼 📦=Soapbox=Object;🖊️ 🧍=Penstand=Object;🧸 🏬=Toyshop=Place;☕ 🏬=Coffeeshop=Place;💈 🏬=Barbershop=Place;🟢 🏠=Greenhouse=Place;💧 🏞️=Waterpark=Place;🍬 🏬=Sweetshop=Place;🌸 🛒=Flowermarket=Place;🛤️ 🚉=Railwaystation=Place;🐎 🚴=Horseriding=Sport;⬆️ 🦘=Highjump=Sport;📏 🦘=Longjump=Sport;💪 🤼=Armwrestling=Sport;❄️ 🛹=Snowboard=Sport;🪁 🏄=Kitesurfing=Sport;⚖️ 🏋️=Weightlifting=Sport;🚗 🏁=Carracing=Sport;☀️ 💡=Sunlight=Word;🌙 💡=Moonlight=Word;⏰ 🪑=Timetable=Word;👥 💼=Teamwork=Word;❄️ 👨=Snowman=Word;👁️ ⚽=Eyeball=Word;🍯 🐝=Honeybee=Word;🌞 💭=Daydream=Word;🐯 🐝=Tigerbee=Animal;👩 🌍=Mamaearth=Brand;🥭 LIA=Mongolia=Country;🧀 🍕=Cheesepizza=Food;🔥 🧯=Firealarm=Home;👁️ 🖊️=Eyeliner=Object;🚂 🚉=Trainstation=Place;🚴 🏁=Cyclerace=Sport;🌧️ 👢=Rainboot=Word;🦅 🦉=Eagleowl=Animal;🔵 🎯=Bluedart=Brand;LAOS 🅰️=Laos=Country;RISH 🅰️🅱️=Rishabh=Cricketer;🍚 🥣=Ricebowl=Food;🛏️ 💡=Bedlamp=Home;🌫️ 🍳=Dustpan=Object;🚌 🏚️=Busdepot=Place;🏃 🏁=Running=Sport;🔥 🥊=Firefighter=Word;🌳 🐦=Treepie=Animal;📖 🎭=Bookmyshow=Brand;A 🌧️=Abu=City;YA 🛡️=Yashasvi=Cricketer;🌽 🍞=Cornbread=Food;🪟 🧊=Windowpane=Home;👕 🪝=Clothhanger=Object;🏇 🛣️=Racecourse=Place;🪂 🤿=Skydiving=Sport;🌱 〰️=Lifeline=Word;🐭 🦌=Mousedeer=Animal;7️⃣ 🆙=Sevenup=Brand;ANIL 🅰️ PUR=Anilkapoor=Celebrity;NA 👃=Nashik=City;CHAD 👨=Chad=Country;ZA HEER 💎=Zaheer=Cricketer;🥥 🍪=Coconutcookie=Food;🚽 📄=Toiletpaper=Home;🧵 🪡=Needlethread=Object;🚢 ⚓=Shipyard=Place;🌊 🏄=Surfing=Sport;🌙 💭=Nightdream=Word;🐘 🐦=Elephantbird=Animal;📤 💬=Sharechat=Brand;KO 🫖=Kota=City;MAL 🅰️=Malta=Country;🍋 🍚=Lemonrice=Food;🧱 🧱=Brickwall=Home;✂️ 🪡=Sewingkit=Object;🧊 🥅=Icerink=Place;🏹 🎯=Archery=Sport;👂 👂=Hearing=Word;🐍 🦅=Snakeeagle=Animal;🔴 🏷️=Redtape=Brand;MUM 🅱️🅰️I=Mumbai=City;PERU 🅾️=Peru=Country;GANG 👑=Ganguly=Cricketer;🥭 🍦=Mangoicecream=Food;🏠 🔑=Housekey=Home;📎 📄=Paperclip=Object;🥛 🏭=Milkfactory=Place;♟️ 👑=Chess=Sport;⏰ 👷=Overtime=Word;🌊 🐍=Seasnake=Animal;🔴 🌶️=Redchief=Brand;PAT 🅽🅰️=Patna=City;FIJI 🌊=Fiji=Country;🧅 🥣=Onionsoup=Food;🚪 🖐️=Doorhandle=Home;🖊️ 🗡️=Penblade=Object;🐟 🛒=Fishmarket=Place;🏋️ 💪=Powerlifting=Sport;🏠 👩=Housewife=Word;🌊 🐮=Seacow=Animal;👑 🏞️=Kingsland=Brand;RAJ 🛣️=Rajpath=City;🥔 🥗=Potatosalad=Food;🛋️ 🛏️=Sofabed=Home;🧲 🚪=Doormagnet=Object;📚 🏠=Library=Place;🚤 🏁=Boatracing=Sport;📖 🏪=Bookshop=Word;🐝 🦅=Honeybuzzard=Animal;👍 📆=Goodyear=Brand;BEL 🔔 JIUM=Belgium=Country;🍌 🍟=Bananachips=Food;📺 🗄️=TVcabinet=Home;🗑️ 🛍️=Trashbag=Object;👮 🏠=Policehouse=Place;⛷️ ❄️=Skiing=Sport;🤝 🤝=Friendship=Word;👓 🐍=Spectacledcobra=Animal;☁️ 9️⃣=Cloudnine=Brand;VA 🅿️=Vapi=City;AUS 🚆=Austria=Country;JEM 👩=Jemimah=Cricketer;🍫 🥛=Chocolatemilk=Food;👟 🗄️=Shoerack=Home;🔋 🏦=Powerbank=Object;🏥 🛏️=Hospitalward=Place;🤿 🌊=Scubadiving=Sport;🌍 🗺️=Worldmap=Word;🦌 🪲=Stagbeetle=Animal;🔵 🦷=Bluetooth=Brand;IT 🅰️ LEE=Italy=Country;🍎 🧃=Applejuice=Food;🧥 🪝=Coathook=Home;🖱️ 🟦=Mousepad=Object;⛽ 🚉=Petrolstation=Place;🏏 ⚽=Cricketball=Sport;💡 🧠=Brightmind=Word;🐺 🕷️=Wolfspider=Animal;▶️ 🏬=Playstore=Brand;KI SHORE 🔊=Kishore=Celebrity;BHU 👖=Bhuj=City;FRANCE 🗼=France=Country;🍯 🍋=Honeylemon=Food;🌙 💡🛏️=Nightlamp=Home;⌨️ 🧹=Keyboardbrush=Object;🎡 🏞️=Funpark=Place;🏒 🧊=Icehockey=Sport;❄️ ⚽=Snowball=Word;🐂 🦈=Bullshark=Animal;🌊 🗺️=Seaworld=Brand;EGG 🧻=Egypt=Country;RICH 🅰️=Richa=Cricketer;🥜 🍫=Nutchocolate=Food;🍽️ 🪑=Diningchair=Home;📷 🧍=Camerastand=Object;🐘 🏞️=Zoo=Place;🥋 🥊=Kickboxing=Sport;🌞 🕶️=Sunshade=Word;🔨 🦈=Hammerhead=Animal;🔴 🚌=Redbus=Brand;SHAN 🅰️=Shaan=Celebrity;JUNA 🏰=Junagadh=City;RUSH 🅰️=Russia=Country;🍓 🍨=Strawberrysundae=Food;🧺 🛏️=Laundrybasket=Home;🕶️ 📦=Glasscase=Object;🌹 🏡=Rosegarden=Place;🎳 📌=Bowling=Sport;🌧️ 💧=Raindrop=Word;🌙 🐟=Moonfish=Animal;🚀=Jio=Brand").split(';').map(x=>x.split('='));
 $('pickPz').insertAdjacentHTML('afterend','<button class="card" id="pickPp"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="#e4e0f3"/><rect x="12" y="22" width="96" height="46" rx="8" fill="#fff"/><text x="60" y="53" text-anchor="middle" font-size="24">🌲+🍎</text></svg><b>Picture Puzzle</b><br><small>2 players</small></button>');
 $('board').insertAdjacentHTML('beforebegin','<div id="ppg" hidden><div id="ppcard"></div><div id="pphint"></div><input id="ppin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your answer" aria-label="Your answer"><div id="pprow"><button id="pppass">Pass</button><button id="ppok" class="pri">Check</button></div></div>');
 $('hopts').insertAdjacentHTML('afterend','<div class="row" id="ppopts" hidden><label>Rounds<input id="ppr" type="number" inputmode="numeric" min="1" max="10" value="5"></label><label>Category<select id="ppc"><option>All</option><option>Animal</option><option>Brand</option><option>Celebrity</option><option>City</option><option>Country</option><option>Cricketer</option><option>Food</option><option>Home</option><option>Object</option><option>Place</option><option>Sport</option><option>Word</option></select></label></div>');
 const ppRounds=()=>Math.min(10,Math.max(1,Math.round(+$('ppr').value)||5));
 $('ppr').onchange=()=>{$('ppr').value=ppRounds()};
 const ppDeal=()=>({stage:'play',by:null,pass:{h:false,g:false}});
+/* each phone remembers what it has been shown, host or guest */
+const ppSeen=()=>{try{return new Set(JSON.parse(store.get('pp-seen'))||[])}catch(e){return new Set()}};
+const ppShown=a=>{const s=ppSeen();if(!s.has(a)){s.add(a);store.set('pp-seen',JSON.stringify([...s]))}};
 const ppNew=newGame;newGame=function(cfg,type=kind){
   if(type==='pp'&&!cfg)cfg={rounds:ppRounds(),cat:$('ppc').value,max:50,size:6};
   ppNew(cfg,type);
-  if(type==='pp'){let used=[];try{used=JSON.parse(store.get('pp-used'))||[]}catch(e){}
+  if(type==='pp'){const seen=ppSeen();
     const pool=[...PP.keys()].filter(k=>!cfg.cat||cfg.cat==='All'||PP[k][2]===cfg.cat);
     if(cfg.rounds>pool.length)cfg.rounds=pool.length;
-    let all=pool.filter(k=>!used.includes(k));
-    if(all.length<cfg.rounds){used=used.filter(k=>!pool.includes(k));all=[...pool]}
-    const q=Array.from({length:cfg.rounds},()=>all.splice(Math.random()*all.length|0,1)[0]);
-    store.set('pp-used',JSON.stringify([...used,...q]));
+    const take=(a,n)=>Array.from({length:Math.min(n,a.length)},()=>a.splice(Math.random()*a.length|0,1)[0]);
+    const q=take(pool.filter(k=>!seen.has(PP[k][1])),cfg.rounds);
+    if(q.length<cfg.rounds){ /* all seen: start this category again */
+      pool.forEach(k=>seen.delete(PP[k][1]));q.forEach(k=>seen.add(PP[k][1]));
+      q.push(...take(pool.filter(k=>!q.includes(k)),cfg.rounds-q.length));
+      store.set('pp-seen',JSON.stringify([...seen]))}
     Object.assign(G,{i:0,q},ppDeal())}
 };
 const ppMerge=merge;merge=function(n){
@@ -2957,7 +2975,7 @@ const ppRender=render;render=function(){
   ['race','stop','four','hammer','zip','lights','shapes','darts','match','paint','chop','mole','tn','rev','ws','dtg','esg','pzg','pzkey'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
   $('board').innerHTML='';drawn='';$('game').dataset.g='pp';$('ppg').hidden=false;$('role').hidden=false;
   sbDraw();
-  const [pic,ans,cat]=PP[G.q[G.i]],key=G.m+'-'+G.i,done=G.stage==='done',over=!!G.win;
+  const [pic,ans,cat]=PP[G.q[G.i]],key=G.m+'-'+G.i,done=G.stage==='done',over=!!G.win;ppShown(ans);
   if(key!==ppKey){
     ppKey=key;clearTimeout(ppTimer);
     $('ppcard').innerHTML=pic.split(' ').map(t=>'<b class="'+(/^[A-Z0-9]+$/.test(t)?'tx':'')+'">'+(t==='~tie'?'<svg viewBox="0 0 24 48" width="34" height="68" style="vertical-align:middle" role="img" aria-label="tie"><path fill="#c62828" d="M7 2h10l-2 8 6 27-9 9-9-9 6-27z"/><path fill="#8e1b1b" d="M7 2h10l-2 8H9z"/></svg>':t)+'</b>').join('+');
@@ -3048,12 +3066,20 @@ function grSound(k,v,started=()=>{}){
   wake();
   grLoad(k,v).then(buf=>{const src=ac.createBufferSource();src.buffer=buf;src.connect(bus);src.start();started()},started);
 }
+/* both phones remember what they have seen, host or guest */
+const grList=k=>{try{return JSON.parse(store.get(k))||[]}catch(e){return []}};
+function grSeen(answer,set){
+  let used=grList('gr-used3');
+  if(!used.includes(answer))used.push(answer);else if(used.length>=GR.length)used=[answer];
+  store.set('gr-used3',JSON.stringify(used));
+  store.set('gr-recent',JSON.stringify([...grList('gr-recent').filter(k=>!set.includes(k)),...set].slice(-40)));
+}
 /* the host deals: the answer comes first and does not repeat until all have had a turn */
 function grPick(){
   let used=[];try{used=JSON.parse(store.get('gr-used3'))||[]}catch(e){}
   let pool=[...GR.keys()].filter(k=>!used.includes(k));
   if(!pool.length){used=[];pool=[...GR.keys()]}
-  const answer=pool[Math.random()*pool.length|0],rest=[...GR.keys()].filter(k=>k!==answer);
+  const answer=pool[Math.random()*pool.length|0],recent=grList('gr-recent'),rest=[...GR.keys()].filter(k=>k!==answer&&!recent.includes(k)); /* fresh pictures too */
   store.set('gr-used3',JSON.stringify([...used,answer]));
   return [answer,...Array.from({length:7},()=>rest.splice(Math.random()*rest.length|0,1)[0])];
 }
@@ -3106,6 +3132,7 @@ function grSend(r,v){
 function grStart(){
   grStop();
   const plan=grPlan(),r=grRun={key:G.m+'-'+G.i,m:G.m,i:G.i,...plan,at:0,sent:false};
+  grSeen(plan.target,G.set);
   $('grtable').innerHTML=r.order.map(k=>'<button data-k="'+k+'">'+GR[k][0]+'<small>'+GR[k][1]+'</small></button>').join('');
   grLoad(r.target,r.v).catch(()=>{});
   $('grmsg').className='';$('grmsg').textContent='Hands ready…';$('grplay').hidden=true;
@@ -3407,5 +3434,153 @@ new MutationObserver(()=>{
   if(G?.type!=='len')shower(k);
 }).observe($('role'),{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class']});
 </script>
+<style>
+#tgLog{overflow-x:hidden}
+#tgLog div{touch-action:pan-y;user-select:none;cursor:grab;flex-shrink:0;transition:transform .12s}
+#tgLog small{display:block;margin-bottom:4px;padding:2px 8px;border-left:3px solid var(--acc2);opacity:.8;font-size:.8rem}
+#tgQuote{display:flex;align-items:center;gap:8px;margin-top:8px;padding-left:8px;border-left:3px solid var(--acc2);font-size:.85rem}
+#tgQuote span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tgQuote button{min-width:0;min-height:0;padding:4px 10px}
+#tgQuote[hidden]{display:none}
+#room h2,#code{display:none}
+#askCard,#askTime{display:none}
+#tgAsk.inv{padding:10px;max-width:360px;max-height:calc(100vh - 24px);overflow-y:auto}
+#tgAsk.inv p{display:none}
+#tgAsk.inv #askCard{display:block;width:100%;max-width:min(100%,52vh);margin:0 auto 10px;border-radius:12px}
+#tgAsk.inv .tgr{display:flex;gap:8px}
+#tgAsk.inv #tgNo{flex:1;background:none}
+#tgAsk.inv #tgYes{flex:2}
+#tgAsk.inv #askTime{display:block;height:4px;margin-top:10px;border-radius:2px;background:var(--acc2);transform-origin:left;animation:askrun 9s linear forwards}
+@keyframes askrun{to{transform:scaleX(0)}}
+#msg{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:8;width:max-content;max-width:calc(100% - 24px);min-height:0;margin:0;padding:9px 16px;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:24px;font-size:.9rem;touch-action:none;cursor:grab;box-shadow:0 6px 18px #0006}
+#msg:empty,#msg.gone{display:none}
+#msg.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid var(--acc);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#joinWait{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:24px;background:var(--bg);text-align:center}
+#joinWait[hidden],#joinWait img[hidden]{display:none}
+#joinWait>div{width:100%;max-width:320px}
+#joinWait img{display:block;width:100%;border-radius:20px}
+#joinWait i{display:block;width:44px;height:44px;margin:24px auto 16px;border:4px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+#joinWait.ok i{animation:none;border-color:var(--acc);background:var(--acc)}
+#joinWait.ok i::after{content:"✓";color:#fff;font-style:normal;font-size:1.5rem;line-height:36px;display:block}
+#joinWait b{font-size:1.25rem}
+#joinWait p{min-height:3em;margin:6px 0 16px;color:var(--muted)}
+#joinWait.ok button{visibility:hidden}
+/* the screen already says it, so no second copy in the top pill */
+body:has(#joinWait:not([hidden])) #msg{display:none}
+body:has(#msg.inviting:not(.gone)) #wait{display:none}
+#invCard{display:block;width:100%;max-width:340px;margin:0 auto 16px;border-radius:24px}
+#room .row:has(#share){flex-direction:column}
+#room #share{order:-1;width:100%;padding:16px;font-size:1.15rem}
+#room #copy{width:100%;background:none;border:0}
+</style>
+<script>
+/* ---------- picture invite ---------- */
+(()=>{
+const EMO={f:'🔍',t:'⏱️',c:'🔴',h:'🔨',z:'🤐',r:'🏁',q:'🔷',d:'🎯',m:'👀',p:'🎨',w:'🪓',k:'🐹',v:'🎙️',ws:'🔤',dt:'🚫',es:'👁️',pz:'🍬',pp:'🧩',gr:'👂',x21:'🃏',len:'📏'};
+const img=document.createElement('img');img.id='invCard';$('code').after(img);
+let file=null;
+/* the artwork from the game's own home screen tile */
+function tile(kind){
+  const card=[...document.querySelectorAll('.card')].find(e=>e.querySelector('b')?.textContent===NAMES[kind]),svg=card?.querySelector('svg');
+  if(!svg)return Promise.resolve(null);
+  const n=svg.cloneNode(true);n.setAttribute('width',720);n.setAttribute('height',540);
+  return new Promise(done=>{const i=new Image();i.onload=()=>done(i);i.onerror=()=>done(null);
+    i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(n))});
+}
+function art(kind,who,room,pick){
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=1080;c.height=room?1080:840;
+  const F=n=>'700 '+n+'px "Courier Prime",monospace';
+  const dot=(cx,cy,r,col)=>{x.fillStyle=col;x.beginPath();x.arc(cx,cy,r,0,7);x.fill()};
+  const say_=(t,y,n,col,cx=540)=>{x.font=F(n);x.fillStyle=col;x.fillText(t,cx,y,960)};
+  x.fillStyle='#101b1a';x.fillRect(0,0,1080,c.height);
+  if(pick){x.save();x.beginPath();x.roundRect?x.roundRect(180,50,720,480,36):x.rect(180,50,720,480);x.clip();x.drawImage(pick,180,20,720,540);x.restore()}
+  else{dot(440,300,190,'#0f766e');dot(640,300,190,'#b4457acc')}
+  x.textAlign='center';x.textBaseline='middle';
+  if(!pick)say_(EMO[kind]||'🎮',310,190,'#fff');
+  say_(who+' challenges you to',580,42,'#a9c4c1');
+  say_(NAMES[kind]||'a game',665,86,'#f8d766');
+  [...(room||'')].forEach((ch,i)=>{const l=190+i*142;x.fillStyle='#f1f8f7';x.fillRect(l,765,132,150);say_(ch,845,92,'#12302e',l+66)});
+  say_('Towgether',room?1005:775,40,'#a9c4c1');
+  return c;
+}
+async function draw(){
+  if(!code)return;
+  file=null;
+  try{await document.fonts.load('700 60px "Courier Prime"')}catch(e){}
+  const room=code,c=art(kind,myName(),room,await tile(kind));
+  c.toBlob(b=>{if(!b||room!==code)return;file=new File([b],'towgether-invite.png',{type:'image/png'});
+    URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);img.alt='Invite to '+NAMES[kind]+', room code '+room},'image/png');
+}
+/* the invite your paired partner receives */
+const pop=$('tgAsk'),pic=document.createElement('img'),time=document.createElement('i');
+pic.id='askCard';time.id='askTime';pop.prepend(pic);pop.append(time);
+new MutationObserver(async()=>{
+  const inv=!pop.hidden&&ask?.t==='invite';
+  pop.classList.toggle('inv',inv);
+  if(!inv)return;
+  const a=ask;pic.removeAttribute('src');
+  const t=await tile(a.kind);if(ask!==a)return;
+  pic.src=art(a.kind,a.name,'',t).toDataURL();
+  pic.alt=ask.name+' invites you to play '+NAMES[ask.kind];
+  time.style.animation='none';time.offsetWidth;time.style.animation='';
+}).observe(pop,{attributes:true,attributeFilter:['hidden']});
+/* joining screen: instant answer to Accept or Join */
+const wait=document.createElement('div');wait.id='joinWait';wait.hidden=true;wait.setAttribute('role','status');
+wait.innerHTML='<div><img alt=""><i></i><b></b><p></p><button type="button">Cancel</button></div>';document.body.append(wait);
+const [jImg,,jTitle,jSub]=wait.firstChild.children;let jTimer=0;
+const jEnd=()=>{wait.hidden=true;clearInterval(jTimer)};
+const oldJoin=tryJoin;
+tryJoin=c=>{oldJoin(c);
+  if($('msg').textContent!=='Joining…')return;
+  wait.hidden=false;wait.className='';jImg.hidden=true;jTitle.textContent='Joining the room';jSub.textContent='Connecting to your friend…';
+  clearInterval(jTimer);jTimer=setInterval(()=>{
+    const m=$('msg').textContent;
+    if($('game').classList.contains('on')){clearInterval(jTimer);$('msg').classList.add('gone');wait.className='ok';jTitle.textContent='You’re in';jSub.textContent='';setTimeout(jEnd,700)}
+    else if(/two players|closed/.test(m))jEnd();
+    else if(/Looking|Network|lost/.test(m))jSub.textContent=m;
+  },200)};
+wait.querySelector('button').onclick=()=>{jEnd();reset();show('home');say('')};
+const yes=$('tgYes').onclick;
+$('tgYes').onclick=async()=>{const a=ask;yes();
+  if(!a||a.t!=='invite'||wait.hidden)return;
+  navigator.vibrate?.(30);jTitle.textContent='Joining '+a.name+'’s '+NAMES[a.kind];
+  const t=await tile(a.kind);if(t){jImg.src=t.src;jImg.hidden=false}};
+/* status messages: a pill at the top instead of text at the bottom */
+let hideMsg=0,dismissed='',from=null;
+const pill=$('msg');
+pill.onpointerdown=e=>{from=[e.clientX,e.clientY];pill.setPointerCapture(e.pointerId)};
+const drag=e=>{const x=e.clientX-from[0],y=Math.min(0,e.clientY-from[1]);return Math.abs(x)>-y?[x,0]:[0,y]};
+pill.onpointermove=e=>{if(from)pill.style.translate=drag(e).map(v=>v+'px').join(' ')};
+pill.onpointerup=e=>{if(!from)return;const[x,y]=drag(e);from=null;pill.style.translate='';
+  if(Math.abs(x)>60||y<-30){dismissed=pill.textContent;pill.classList.add('gone')}};
+pill.onpointercancel=()=>{from=null;pill.style.translate=''};
+new MutationObserver(()=>{const el=$('msg'),t=el.textContent;clearTimeout(hideMsg);
+  el.classList.toggle('busy',/…/.test(t));
+  /* a swiped-away message stays away while the game keeps repeating it */
+  const again=t===dismissed&&/^(Inviting|Network|Looking|Connection)/.test(t);
+  if(!again)dismissed='';
+  /* "Room is ready" repeats what the room screen already shows */
+  el.classList.toggle('gone',again||t==='Room is ready.');
+  el.classList.toggle('inviting',t.startsWith('Inviting'));
+  if(/^(Connected|Room is ready|Code copied|Pair code copied|Invite copied)/.test(t))hideMsg=setTimeout(()=>el.classList.add('gone'),2500);
+}).observe($('msg'),{childList:true});
+new MutationObserver(draw).observe($('code'),{childList:true});
+draw();
+$('share').textContent='Send invite';
+$('share').onclick=async()=>{
+  const text=myName()+' invites you to '+NAMES[kind]+'. '+(link()?'Tap to join: '+link():'Room code: '+code);
+  if(navigator.share){
+    const data=file&&navigator.canShare?.({files:[file]})?{files:[file],text}:{text};
+    try{await navigator.share(data);return}catch(e){if(e.name==='AbortError')return}
+  }
+  await copy(text);say('Invite copied. Paste it to your friend.');
+};
+})();
+</script>
+<style>
+.search #q,.search #q:focus,.search #q:focus-visible{outline:0;box-shadow:none}
+.search:focus-within{border-color:var(--acc2);box-shadow:0 0 0 2px var(--acc2)}
+</style>
 </body>
 </html>
