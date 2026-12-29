@@ -1220,7 +1220,7 @@ function makePeer(id){
 function host(c){
   me='h';code=c;store.set('sa-room',code);$('code').textContent=code;
   const p=makePeer('sarcade-'+code);
-  p.on('open',()=>{if(!G)say('Room is ready.')});
+  p.on('open',()=>{if(!G&&!$('msg').textContent.startsWith('Inviting'))say('Room is ready.')});
   p.on('connection',c=>{
     if(conn&&conn.open&&conn.metadata!==c.metadata&&Date.now()-lastSeen<7000){c.on('open',()=>{c.send({full:1});setTimeout(()=>c.close(),500)});return}
     conn?.close();wire(c);
@@ -1316,6 +1316,8 @@ function tell(to,msg){
   const c=lobby.connect('towgether-'+to,{serialization:'json',reliable:true});
   c.on('open',()=>{c.send({...msg,from:myPair,name:myName()});setTimeout(()=>c.close(),4000)});
 }
+/* the home screen already shows the pair, so only announce it elsewhere */
+function paired(n){say($('home').classList.contains('on')?'':'Paired with '+n)}
 function closeAsk(){ask=null;clearTimeout(askTimer);$('tgAsk').hidden=true}
 function heard(d){
   if(!d||typeof d.from!=='string'||d.from.length!==8)return;
@@ -1325,11 +1327,11 @@ function heard(d){
     ask={...d,name};$('tgAsk').hidden=false;if(d.t==='invite')sfx('invite');else buzz(30);
     $('tgAsk').querySelector('p').textContent=d.t==='pair'?name+' wants to pair with you.':name+' invites you to play '+NAMES[d.kind]+'.';
     clearTimeout(askTimer);if(d.t==='invite')askTimer=setTimeout(closeAsk,9000);
-  }else if(d.t==='paired'&&d.from===wanted){wanted='';setMate({code:d.from,name});say('')}
+  }else if(d.t==='paired'&&d.from===wanted){wanted='';setMate({code:d.from,name});paired(name)}
   else if(d.t==='no'&&(known||d.from===wanted)){clearInterval(invTimer);say(name+' declined.')}
 }
 $('tgYes').onclick=()=>{const a=ask;if(!a||!needName())return;closeAsk();
-  if(a.t==='pair'){setMate({code:a.from,name:a.name});tell(a.from,{t:'paired'});say('')}
+  if(a.t==='pair'){setMate({code:a.from,name:a.name});tell(a.from,{t:'paired'});paired(a.name)}
   else{said.add(a.room);clearInterval(invTimer);tryJoin(a.room)}};
 $('tgNo').onclick=()=>{const a=ask;if(!a)return;closeAsk();if(a.room)said.add(a.room);tell(a.from,{t:'no'})};
 const oldCreate=$('create').onclick;
@@ -1430,6 +1432,13 @@ main{padding-bottom:88px}
 #tgClose{display:block;width:40px;height:40px;min-width:0;margin:0 0 6px auto;padding:0;border-radius:50%;font-size:1.1rem}
 #tgLog{height:28vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;user-select:text}
 #tgLog div{align-self:flex-start;max-width:85%;padding:6px 10px;border-radius:12px;border:1px solid var(--line);overflow-wrap:anywhere}
+#tgLog div{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y;flex-shrink:0}
+#tgLog div.has{margin-bottom:14px}
+#tgLog .rx{position:absolute;bottom:-14px;left:8px;padding:0 6px;font-size:.85rem;line-height:1.5;white-space:nowrap;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px}
+#tgLog div.me .rx{left:auto;right:8px}
+#tgRx{position:fixed;z-index:10;display:flex;gap:2px;max-width:calc(100% - 16px);padding:5px;background:var(--panel);border:2px solid var(--acc);border-radius:28px;box-shadow:0 6px 18px #0006}
+#tgRx button{min-width:0;min-height:40px;padding:2px 6px;font-size:1.35rem;background:none;border:0;border-radius:20px;color:var(--ink)}
+#tgRx button:last-child{font-size:.8rem}#tgRx button.on{background:var(--acc)}
 #tgLog div.me{align-self:flex-end;background:var(--acc);color:#fff}
 #tgForm{display:flex;gap:6px;margin-top:8px}#tgText{flex:1;min-width:0;padding:8px 12px;font:inherit;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:12px}
 #tgToast{position:fixed;right:14px;bottom:76px;z-index:4;max-width:75%;padding:8px 12px;background:var(--panel);border:2px solid var(--acc);border-radius:14px}
@@ -1446,28 +1455,66 @@ main{padding-bottom:88px}
 /* ---------- chat and reactions ---------- */
 let toastTimer=0;
 const online=()=>!bot&&!!(conn?.open||mate);
-function bubble(text,mine,quote){const d=document.createElement('div');if(quote){const q=document.createElement('small');q.textContent=String(quote).slice(0,80);d.append(q)}d.append(text);d.dataset.text=text;if(mine)d.className='me';swipe(d);$('tgLog').append(d);$('tgLog').scrollTop=1e6;return d}
+function bubble(text,mine,quote){const d=document.createElement('div');if(quote){const q=document.createElement('small');q.textContent=String(quote).slice(0,80);d.append(q)}d.append(text);d.dataset.text=text;if(mine)d.className='me';d.rx={};swipe(d);$('tgLog').append(d);$('tgLog').scrollTop=1e6;return d}
 let replyTo='';
 function setReply(t){replyTo=t.slice(0,80);$('tgQuote').hidden=!t;$('tgQuote').firstChild.textContent=replyTo;if(t)$('tgText').focus()}
 function swipe(d){let x=0,y=0,dx=0,on=false;
   const end=ok=>{if(!on)return;on=false;d.style.transform='';if(ok&&dx>48){setReply(d.dataset.text);navigator.vibrate?.(15)}dx=0};
-  d.onpointerdown=e=>{on=true;x=e.clientX;y=e.clientY;dx=0;d.setPointerCapture(e.pointerId)};
-  d.onpointermove=e=>{if(!on||Math.abs(e.clientY-y)>Math.abs(e.clientX-x))return;dx=Math.max(0,Math.min(72,e.clientX-x));d.style.transform='translateX('+dx+'px)'};
-  d.onpointerup=()=>end(true);d.onpointercancel=()=>end(false);
+  let hold=0;const drop=()=>clearTimeout(hold);
+  d.oncontextmenu=e=>{e.preventDefault();drop();end(false);rxMenu(d)};
+  d.onpointerdown=e=>{on=true;x=e.clientX;y=e.clientY;dx=0;d.setPointerCapture(e.pointerId);
+    drop();hold=setTimeout(()=>{end(false);navigator.vibrate?.(20);rxMenu(d)},450)};
+  d.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>8)drop();if(!on||Math.abs(e.clientY-y)>Math.abs(e.clientX-x))return;dx=Math.max(0,Math.min(72,e.clientX-x));d.style.transform='translateX('+dx+'px)'};
+  d.onpointerup=()=>{drop();end(true)};d.onpointercancel=()=>{drop();end(false)};
   d.ondblclick=()=>setReply(d.dataset.text)}
-function post(text,react,reply=''){
-  const line=bubble(text,true,reply),fail=()=>line.append(' (not delivered)');
-  if(conn?.open)return conn.send({chat:text,react,reply});
+/* one reaction each per message */
+function rxDraw(d){
+  d.querySelector('.rx')?.remove();
+  const list=[d.rx.me,d.rx.them].filter(Boolean);
+  d.classList.toggle('has',!!list.length);
+  if(!list.length)return;
+  const s=document.createElement('span');s.className='rx';
+  s.textContent=list.length>1&&list[0]===list[1]?list[0]+' 2':list.join('');d.append(s);
+}
+function rxClose(){$('tgRx')?.remove()}
+function rxMenu(d){
+  rxClose();
+  const m=document.createElement('div');m.id='tgRx';
+  const add=(label,fn,on)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(on)b.className='on';b.onclick=()=>{rxClose();fn()};m.append(b)};
+  if(d.dataset.mid)['❤️','😂','😮','😢','👍','🔥'].forEach(e=>add(e,()=>{
+    d.rx.me=d.rx.me===e?'':e;rxDraw(d);
+    send_({chat:e,to:d.dataset.mid,off:!d.rx.me},()=>{d.rx.me='';rxDraw(d)});
+  },d.rx.me===e));
+  add('Copy',()=>copy(d.dataset.text));
+  document.body.append(m);
+  const r=d.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(8,Math.min(innerWidth-w-8,d.className.includes('me')?r.right-w:r.left))+'px';
+  m.style.top=Math.max(8,r.top-h-6)+'px';
+}
+addEventListener('pointerdown',e=>{if(!e.target.closest?.('#tgRx'))rxClose()},true);
+$('tgLog').addEventListener('scroll',rxClose);
+function send_(msg,fail){
+  if(conn?.open)return conn.send(msg);
   if(!lobby?.open||!mate)return fail();
   const c=lobby.connect('towgether-'+mate.code,{serialization:'json',reliable:true}),t=setTimeout(fail,6000);
-  c.on('open',()=>{clearTimeout(t);c.send({t:'chat',from:myPair,name:myName(),chat:text,react,reply});setTimeout(()=>c.close(),4000)});
+  c.on('open',()=>{clearTimeout(t);c.send({...msg,t:'chat',from:myPair,name:myName()});setTimeout(()=>c.close(),4000)});
+}
+function post(text,react,reply=''){
+  const line=bubble(text,true,reply),mid=rand(8);line.dataset.mid=mid;
+  return send_({chat:text,react,reply,mid},()=>line.append(' (not delivered)'));
 }
 function fly(e){const s=document.createElement('span');s.className='tgFly';s.textContent=e;document.body.append(s);setTimeout(()=>s.remove(),1800)}
 function got(d,name){
-  const text=String(d.chat).slice(0,200);bubble(text,false,d.reply);sfx('point');
+  const text=String(d.chat).slice(0,200);let note=name+': '+text;
+  if(d.to){
+    const line=[...$('tgLog').children].find(e=>e.dataset.mid===d.to);if(!line)return;
+    line.rx.them=d.off?'':text.slice(0,4);rxDraw(line);
+    if(d.off)return;note=name+' reacted '+line.rx.them;
+  }else{const line=bubble(text,false,d.reply);if(d.mid)line.dataset.mid=String(d.mid)}
+  sfx('point');
   if(d.react)return fly(text.slice(0,4));
   if(!$('tgChat').hidden)return;
-  $('tgFab').classList.add('new');$('tgToast').textContent=name+': '+text;$('tgToast').hidden=false;nearFab();
+  $('tgFab').classList.add('new');$('tgToast').textContent=note;$('tgToast').hidden=false;nearFab();
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('tgToast').hidden=true,3500);
 }
 const oldHeard=heard;heard=function(d){if(d?.t!=='chat')return oldHeard(d);if(mate&&d.from===mate.code&&d.chat)got(d,mate.name)};
@@ -1477,7 +1524,7 @@ function nearFab(){const r=$('tgFab').getBoundingClientRect(),t=$('tgToast').sty
   t.right=Math.max(8,document.documentElement.clientWidth-r.right)+'px';
   t.bottom=Math.max(14,Math.min(h-60,h-r.top+8))+'px'}
 addEventListener('scroll',()=>{if(!$('tgToast').hidden)nearFab()},{passive:true});
-function openChat(on){if(!on)setReply('');$('tgChat').hidden=$('tgShade').hidden=!on;if(on){$('tgFab').classList.remove('new');$('tgToast').hidden=true;$('tgLog').scrollTop=1e6}}
+function openChat(on){if(!on){setReply('');rxClose()}$('tgChat').hidden=$('tgShade').hidden=!on;if(on){$('tgFab').classList.remove('new');$('tgToast').hidden=true;$('tgLog').scrollTop=1e6}}
 $('tgFab').onclick=()=>openChat($('tgChat').hidden);$('tgToast').onclick=()=>openChat(true);
 $('tgClose').onclick=$('tgShade').onclick=()=>openChat(false);
 $('tgForm').onsubmit=e=>{e.preventDefault();const t=$('tgText').value.trim();if(t){post(t,0,replyTo);$('tgText').value='';setReply('')}};
@@ -3453,7 +3500,7 @@ new MutationObserver(()=>{
 #tgAsk.inv #askTime{display:block;height:4px;margin-top:10px;border-radius:2px;background:var(--acc2);transform-origin:left;animation:askrun 9s linear forwards}
 @keyframes askrun{to{transform:scaleX(0)}}
 #msg{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:8;width:max-content;max-width:calc(100% - 24px);min-height:0;margin:0;padding:9px 16px;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:24px;font-size:.9rem;touch-action:none;cursor:grab;box-shadow:0 6px 18px #0006}
-#msg:empty,#msg.gone{display:none}
+#msg:empty,#msg.gone,body:has(#home.on) #msg.paired{display:none}
 #msg.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid var(--acc);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #joinWait{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:24px;background:var(--bg);text-align:center}
@@ -3469,7 +3516,7 @@ new MutationObserver(()=>{
 /* the screen already says it, so no second copy in the top pill */
 body:has(#joinWait:not([hidden])) #msg{display:none}
 body:has(#msg.inviting:not(.gone)) #wait{display:none}
-#invCard{display:block;width:100%;max-width:340px;margin:0 auto 16px;border-radius:24px}
+#invCard{aspect-ratio:1;display:block;width:100%;max-width:340px;margin:0 auto 16px;border-radius:24px}
 #room .row:has(#share){flex-direction:column}
 #room #share{order:-1;width:100%;padding:16px;font-size:1.15rem}
 #room #copy{width:100%;background:none;border:0}
@@ -3478,10 +3525,12 @@ body:has(#msg.inviting:not(.gone)) #wait{display:none}
 /* ---------- picture invite ---------- */
 (()=>{
 const EMO={f:'🔍',t:'⏱️',c:'🔴',h:'🔨',z:'🤐',r:'🏁',q:'🔷',d:'🎯',m:'👀',p:'🎨',w:'🪓',k:'🐹',v:'🎙️',ws:'🔤',dt:'🚫',es:'👁️',pz:'🍬',pp:'🧩',gr:'👂',x21:'🃏',len:'📏'};
-const img=document.createElement('img');img.id='invCard';$('code').after(img);
+const card_=document.createElement('canvas');card_.id='invCard';card_.width=card_.height=1080;card_.setAttribute('role','img');$('code').after(card_);
 let file=null;
-/* the artwork from the game's own home screen tile */
-function tile(kind){
+/* the artwork from the game's own home screen tile, loaded ahead of time */
+const tiles={},ready={};
+const tile=kind=>tiles[kind]||(tiles[kind]=loadTile(kind).then(i=>ready[kind]=i));
+function loadTile(kind){
   const card=[...document.querySelectorAll('.card')].find(e=>e.querySelector('b')?.textContent===NAMES[kind]),svg=card?.querySelector('svg');
   if(!svg)return Promise.resolve(null);
   const n=svg.cloneNode(true);n.setAttribute('width',720);n.setAttribute('height',540);
@@ -3504,17 +3553,24 @@ function art(kind,who,room,pick){
   say_('Towgether',room?1005:775,40,'#a9c4c1');
   return c;
 }
-async function draw(){
+function draw(){
   if(!code)return;
   file=null;
-  try{await document.fonts.load('700 60px "Courier Prime"')}catch(e){}
-  const room=code,c=art(kind,myName(),room,await tile(kind));
-  c.toBlob(b=>{if(!b||room!==code)return;file=new File([b],'towgether-invite.png',{type:'image/png'});
-    URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(b);img.alt='Invite to '+NAMES[kind]+', room code '+room},'image/png');
+  const room=code,k=kind,x=card_.getContext('2d');
+  const paint=()=>{
+    if(room!==code||k!==kind)return;
+    const c=art(k,myName(),room,ready[k]);
+    x.drawImage(c,0,0);card_.style.visibility='';card_.setAttribute('aria-label','Invite to '+NAMES[k]+', room code '+room);
+    c.toBlob(b=>{if(b&&room===code)file=new File([b],'towgether-invite.png',{type:'image/png'})},'image/png');
+  };
+  if(k in ready)paint();
+  else{card_.style.visibility='hidden';tile(k).then(paint)}
 }
+Object.keys(NAMES).forEach(tile);
+document.fonts?.load('700 60px "Courier Prime"').then(draw,()=>{});
 /* the invite your paired partner receives */
 const pop=$('tgAsk'),pic=document.createElement('img'),time=document.createElement('i');
-pic.id='askCard';time.id='askTime';pop.prepend(pic);pop.append(time);
+pic.id='askCard';pic.decoding='sync';time.id='askTime';pop.prepend(pic);pop.append(time);
 new MutationObserver(async()=>{
   const inv=!pop.hidden&&ask?.t==='invite';
   pop.classList.toggle('inv',inv);
@@ -3527,7 +3583,7 @@ new MutationObserver(async()=>{
 }).observe(pop,{attributes:true,attributeFilter:['hidden']});
 /* joining screen: instant answer to Accept or Join */
 const wait=document.createElement('div');wait.id='joinWait';wait.hidden=true;wait.setAttribute('role','status');
-wait.innerHTML='<div><img alt=""><i></i><b></b><p></p><button type="button">Cancel</button></div>';document.body.append(wait);
+wait.innerHTML='<div><img alt="" decoding="sync"><i></i><b></b><p></p><button type="button">Cancel</button></div>';document.body.append(wait);
 const [jImg,,jTitle,jSub]=wait.firstChild.children;let jTimer=0;
 const jEnd=()=>{wait.hidden=true;clearInterval(jTimer)};
 const oldJoin=tryJoin;
@@ -3563,7 +3619,8 @@ new MutationObserver(()=>{const el=$('msg'),t=el.textContent;clearTimeout(hideMs
   /* "Room is ready" repeats what the room screen already shows */
   el.classList.toggle('gone',again||t==='Room is ready.');
   el.classList.toggle('inviting',t.startsWith('Inviting'));
-  if(/^(Connected|Room is ready|Code copied|Pair code copied|Invite copied)/.test(t))hideMsg=setTimeout(()=>el.classList.add('gone'),2500);
+  el.classList.toggle('paired',t.startsWith('Paired with'));
+  if(/^(Connected|Paired with|Room is ready|Code copied|Pair code copied|Invite copied)/.test(t))hideMsg=setTimeout(()=>el.classList.add('gone'),2500);
 }).observe($('msg'),{childList:true});
 new MutationObserver(draw).observe($('code'),{childList:true});
 draw();
