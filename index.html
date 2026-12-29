@@ -3524,7 +3524,7 @@ body:has(#msg.inviting:not(.gone)) #wait{display:none}
 <script>
 /* ---------- picture invite ---------- */
 (()=>{
-const EMO={f:'🔍',t:'⏱️',c:'🔴',h:'🔨',z:'🤐',r:'🏁',q:'🔷',d:'🎯',m:'👀',p:'🎨',w:'🪓',k:'🐹',v:'🎙️',ws:'🔤',dt:'🚫',es:'👁️',pz:'🍬',pp:'🧩',gr:'👂',x21:'🃏',len:'📏'};
+const EMO={f:'🔍',t:'⏱️',c:'🔴',h:'🔨',z:'🤐',r:'🏁',q:'🔷',d:'🎯',m:'👀',p:'🎨',w:'🪓',k:'🐹',v:'🎙️',ws:'🔤',dt:'🚫',es:'👁️',pz:'🍬',pp:'🧩',gr:'👂',x21:'🃏',len:'📏',wg:'🕵️'};
 const card_=document.createElement('canvas');card_.id='invCard';card_.width=card_.height=1080;card_.setAttribute('role','img');$('code').after(card_);
 let file=null;
 /* the artwork from the game's own home screen tile, loaded ahead of time */
@@ -3639,5 +3639,118 @@ $('share').onclick=async()=>{
 .search #q,.search #q:focus,.search #q:focus-visible{outline:0;box-shadow:none}
 .search:focus-within{border-color:var(--acc2);box-shadow:0 0 0 2px var(--acc2)}
 </style>
+<style>
+#wg{text-align:center;display:flex;flex-direction:column;gap:10px}#wg[hidden],#wg [hidden],#wgerr:empty{display:none}
+#wg .w{display:block;width:100%;margin:0;padding:12px 10px 14px;border:2px solid transparent;border-radius:20px;background:var(--panel);color:var(--ink);font:inherit}
+#wg .w.on{border-color:var(--acc)}
+#wg .w small{display:block;margin-bottom:10px;color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+#wg .t{display:flex;justify-content:center;gap:5px}
+#wg .t i{flex:0 1 36px;min-width:0;height:44px;line-height:40px;border:2px solid var(--line);border-radius:10px;font-style:normal;font-weight:700;font-size:1.2rem}
+#wg .t i.f{background:var(--acc);border-color:var(--acc);color:#fff}
+#wg #wgmine .t i.f{background:var(--acc2);border-color:var(--acc2)}
+#wg .t i.p{opacity:.55;border-style:dashed}
+#wgform{display:flex;gap:8px;margin:0}#wgform input{margin:0;min-width:0;text-transform:uppercase;text-align:center}
+#wg,#wg>*{min-width:0;max-width:100%}
+#wgkeys{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#wgkeys button{margin:0;padding:0;min-width:0;height:54px;font-size:1.35rem;font-weight:700}
+#wgkeys .y{background:var(--acc);color:#fff;border-color:var(--acc)}#wgkeys .x{opacity:.25}
+#wglast{margin:0;padding:10px 14px;border-radius:16px;border:2px solid var(--line);font-weight:700;overflow-wrap:anywhere}
+#wglast.y{background:var(--acc2);border-color:var(--acc2);color:#fff}
+</style>
+<script>
+NAMES.wg='Secret Word';
+$('pickWord').insertAdjacentHTML('afterend','<button class="card" id="pickWg"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="#e3f2f0"/><g fill="#0f766e"><rect x="14" y="30" width="26" height="32" rx="6"/><rect x="47" y="30" width="26" height="32" rx="6"/><rect x="80" y="30" width="26" height="32" rx="6"/></g><g fill="#fff" font-size="22" font-weight="700" text-anchor="middle"><text x="27" y="54">?</text><text x="60" y="54">?</text><text x="93" y="54">?</text></g></svg><b>Secret Word</b><br><small>Ask letters, guess the word</small></button>');
+ART.wg=['pickWg','#0f766e'];$('pickWg').style.setProperty('--c','#0f766e');
+$('board').insertAdjacentHTML('beforebegin','<div id="wg" hidden><div class="w" id="wgthem"><small></small><div class="t"></div></div><button type="button" class="w" id="wgmine"><small></small><span class="t"></span></button><p id="wglast" aria-live="polite"></p><form id="wgform" autocomplete="off"><input id="wgin" maxlength="10" spellcheck="false" autocapitalize="characters"><button type="button" class="pri" id="wggo"></button></form><p id="wgerr" role="alert"></p><div id="wgkeys">'+[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c=>'<button type="button">'+c+'</button>').join('')+'</div></div>');
+const wgList=()=>WORDS.map(w=>w.toUpperCase());
+let wgShow=false,wgSeen='',wgTimer=0;
+const gChoose=choose;choose=function(k){gChoose(k);if(k==='wg')$('about').textContent="Each of you hides a secret word.\nTake turns: ask if a letter is in it. Every match shows up in its place.\nFirst to guess the word or find all its letters wins.\nA wrong guess costs your turn."};
+const gNew=newGame;newGame=function(cfg,type=kind){
+  gNew(cfg,type);if(type!=='wg')return;
+  const L=wgList();Object.assign(G,{sec:{h:'',g:bot?L[Math.random()*L.length|0]:''},asks:{h:[],g:[]}});
+};
+const gMerge=merge;merge=function(n){
+  if(G&&G.type==='wg'&&n.m===G.m){if(n.n>G.n)Object.assign(G,{n:n.n,sec:n.sec,asks:n.asks,turn:n.turn,win:n.win});return}
+  gMerge(n);
+};
+function wgAct(p,a,v){
+  if(!G||G.type!=='wg'||G.win||!/^[A-Z]{1,10}$/.test(v))return;
+  const q=p==='h'?'g':'h';
+  if(a==='s'){if(G.sec[p]||v.length<3)return;G.sec={...G.sec,[p]:v}}
+  else{
+    if(G.turn!==p||!G.sec.h||!G.sec.g||G.asks[p].some(x=>x.v===v))return;
+    const c=a==='l'?G.sec[q].split(v).length-1:0,ok=a==='l'?c>0:G.sec[q]===v;
+    G.asks={...G.asks,[p]:[...G.asks[p],{a,v,ok,c}]};
+    /* uncovering the last letter wins, with nothing left to type */
+    const all=[...G.sec[q]].every(ch=>G.asks[p].some(x=>x.a==='l'&&x.v===ch));
+    if((a==='w'&&ok)||all)G.win=p;else G.turn=q;
+  }
+  G.n++;send();render();
+}
+const wgDo=(a,v)=>{if(bot||me==='h')wgAct(me,a,v);else send({wg:{m:G.m,a,v}})};
+const gWire=wire;wire=function(c){gWire(c);c.on('data',d=>{if(conn===c&&me==='h'&&d.wg&&G&&d.wg.m===G.m)wgAct('g',d.wg.a,String(d.wg.v))})};
+const wgSubmit=()=>{
+  if($('wggo').disabled)return;const v=$('wgin').value.trim().toUpperCase(),set=!G.sec[me];
+  const bad=!/^[A-Z]{3,10}$/.test(v)?'Use 3 to 10 letters':'';
+  $('wgerr').textContent=bad;if(bad){sfx('bad');return}
+  $('wgin').value='';$('wgin').blur();wgDo(set?'s':'w',v);
+};
+$('wggo').onclick=wgSubmit;$('wgin').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();wgSubmit()}};
+$('wgkeys').onclick=e=>{const b=e.target.closest('button');if(b)wgDo('l',b.textContent[0])};
+$('wgmine').onclick=()=>{wgShow=!wgShow;render()};
+/* the bot uses only what a player would see: the length and where its letters sit */
+function wgBot(){
+  if(!bot||!G||G.type!=='wg'||G.win||G.turn!=='g')return;
+  const log=G.asks.g,lv=+$('bot').value;
+  const left=wgList().filter(w=>log.every(x=>x.a==='l'?w.length===G.sec.h.length&&[...w].every((c,i)=>(c===x.v)===(G.sec.h[i]===x.v)):w!==x.v));
+  const free=[...'EAROTLISNCUYDHPMGBFKWVXZQJ'].filter(c=>!log.some(x=>x.v===c));
+  if(!wgList().includes(G.sec.h)&&log.length>=[18,14,11][lv]&&Math.random()<.3)return wgAct('g','w',G.sec.h);
+  if(left.length&&(left.length<=[1,2,4][lv]||!free.length))return wgAct('g','w',left[Math.random()*left.length|0]);
+  if(!free.length){G.turn='h';G.n++;return render()}
+  const n=c=>left.filter(w=>w.includes(c)).length,score=c=>Math.min(n(c),left.length-n(c));
+  if(lv)free.sort((a,b)=>score(b)-score(a));
+  wgAct('g','l',free[0]);
+}
+const gRender=render;render=function(){
+  if(!G||G.type!=='wg'){$('wg').hidden=true;clearTimeout(wgTimer);return gRender()}
+  show('game');
+  ['race','stop','four','hammer','zip','lights','shapes','darts','match','paint','chop','mole','tn','rev','ws','dtg','esg','pzg','ppg'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
+  $('board').innerHTML='';drawn='';$('game').dataset.g='wg';$('wg').hidden=false;$('role').hidden=false;
+  const o=other(),mine_=G.sec[me],theirs=G.sec[o],ready=mine_&&theirs,my=G.turn===me,over=!!G.win,asks=G.asks[me];
+  const hit=p=>new Set(G.asks[p].filter(x=>x.a==='l'&&x.ok).map(x=>x.v));
+  /* a found letter is filled; the rest stay hidden until a peek or the end */
+  const row=(word,got,open)=>[...word].map(c=>'<i class="'+(got.has(c)?'f':open?'p':'')+'">'+(got.has(c)||open?c:'?')+'</i>').join('');
+  const t=G.asks[o].at(-1);
+  $('wgthem').hidden=$('wgmine').hidden=!ready;
+  if(ready){
+    $('wgthem').querySelector('small').textContent=oppName+'’s word';
+    $('wgthem').querySelector('.t').innerHTML=row(theirs,hit(me),over);
+    $('wgmine').querySelector('small').textContent=over?'Your word':'Your word · tap to peek';
+    $('wgmine').querySelector('.t').innerHTML=row(mine_,hit(o),wgShow||over);
+  }
+  $('wglast').hidden=!ready||!t;
+  if(t){$('wglast').textContent=oppName+(t.a==='l'?' tried letter ':' guessed ')+t.v+(t.ok?' ✓':' ✗');$('wglast').className=t.ok?'y':''}
+  $('wgmine').setAttribute('aria-pressed',wgShow);
+  $('wgthem').classList.toggle('on',my&&!over);$('wgmine').classList.toggle('on',!my&&!over);
+  $('wgform').hidden=over||(!!mine_&&!theirs);$('wggo').textContent=mine_?'Guess word':'Lock word';
+  $('wgin').placeholder=mine_?'Their word?':'Your secret word';
+  $('wggo').disabled=!!mine_&&!my;
+  $('wgkeys').hidden=!ready||over;
+  [...$('wgkeys').children].forEach(b=>{const x=asks.find(x=>x.v===b.textContent);b.className=x?(x.ok?'y':'x'):'';b.disabled=!my||!!x});
+  $('again').hidden=!over;
+  const key=G.m+'-'+G.n;
+  if(key!==wgSeen){
+    wgSeen=key;const who=G.turn===me?o:me,last=G.asks[who].at(-1);
+    if(last&&!over)sfx(last.ok?'point':'bad');else if(!over)sfx('drop');
+    if(!G.asks.h.length&&!G.asks.g.length&&!mine_){wgShow=false;$('wgin').value=''}
+    clearTimeout(wgTimer);if(bot&&G.turn==='g'&&ready&&!over)wgTimer=setTimeout(wgBot,1300);
+  }
+  if(over){holdAgain();return}
+  $('role').classList.remove('winner');
+  $('role').textContent=!mine_?'Choose your secret word':!theirs?'Waiting for '+oppName+'’s word':my?'Your turn':oppName+' is thinking';
+};
+$('pickWg').onclick=()=>{if(needName()){reset();choose('wg');say('');show('setup')}};
+if(kind==='wg'){choose('wg');paintHero(kind)}
+</script>
 </body>
 </html>
