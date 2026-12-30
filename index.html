@@ -1446,6 +1446,9 @@ main{padding-bottom:88px}
 .tgFly{position:fixed;left:50%;bottom:20%;z-index:7;font-size:5rem;pointer-events:none;animation:tgfly 1.8s ease-out forwards}
 @keyframes tgfly{from{transform:translate(-50%,0) scale(.4)}20%{transform:translate(-50%,-30px) scale(1.2)}to{transform:translate(-50%,-220px);opacity:0}}
 #tgFab[hidden],#tgChat[hidden],#tgToast[hidden],#tgReact[hidden]{display:none}
+.tgHeart{position:fixed;z-index:11;font-size:40px;line-height:1;pointer-events:none}
+#tgLog .rx b{display:inline-block;min-width:1.2em;font-weight:400;text-align:center}
+#tgLog .rx.wait b{visibility:hidden}
 </style>
 <button id="tgFab" aria-label="Chat" hidden>💬</button>
 <div id="tgToast" hidden></div>
@@ -1469,6 +1472,21 @@ function swipe(d){let x=0,y=0,dx=0,on=false;
   d.onpointerup=e=>{drop();const tap=on&&Math.hypot(e.clientX-x,e.clientY-y)<10;end(true);
     if(!tap){tapAt=0;return}
     if(e.timeStamp-tapAt<320){tapAt=0;if(d.dataset.mid){navigator.vibrate?.(15);react(d,'❤️')}}else tapAt=e.timeStamp};d.onpointercancel=()=>{drop();end(false)};}
+/* the heart leaves the reaction pill, grows over the message, waits, then drops back in */
+function heartPop(d){
+  d.scrollIntoView({block:'nearest'});
+  const pill=d.querySelector('.rx');if(!pill||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const r=d.getBoundingClientRect(),q=pill.getBoundingClientRect();if(!r.width||!d.animate)return;
+  const h=document.createElement('span');h.className='tgHeart';h.textContent='❤️';h.setAttribute('aria-hidden','true');
+  const x=q.left+q.width/2,y=q.top+q.height/2;h.style.left=x+'px';h.style.top=y+'px';
+  document.body.append(h);pill.classList.add('wait');
+  const at=(dx,dy,k,turn)=>`translate(-50%,-50%) translate(${dx}px,${dy}px) scale(${k}) rotate(${turn}deg)`;
+  const dx=-6,dy=r.top+6-y,home=at(0,0,.32,0);
+  h.animate([{transform:home,easing:'cubic-bezier(.2,.8,.3,1)'},
+    {transform:at(dx,dy,1.18,-14),offset:.17},{transform:at(dx,dy,1,-9),offset:.27},
+    {transform:at(dx,dy,1,-9),offset:.76,easing:'cubic-bezier(.5,0,.8,.4)'},{transform:home}],{duration:950,fill:'forwards'})
+   .onfinish=()=>{h.remove();d.querySelector('.rx')?.classList.remove('wait')};
+}
 /* one reaction each per message */
 function rxDraw(d){
   d.querySelector('.rx')?.remove();
@@ -1476,10 +1494,10 @@ function rxDraw(d){
   d.classList.toggle('has',!!list.length);
   if(!list.length)return;
   const s=document.createElement('span');s.className='rx';
-  s.textContent=list.length>1&&list[0]===list[1]?list[0]+' 2':list.join('');d.append(s);
+  const t=document.createElement('b');t.textContent=list.length>1&&list[0]===list[1]?list[0]+' 2':list.join('');s.append(t);d.append(s);
 }
 function react(d,e){
-  d.rx.me=d.rx.me===e?'':e;rxDraw(d);
+  d.rx.me=d.rx.me===e?'':e;rxDraw(d);if(d.rx.me==='❤️')heartPop(d);
   send_({chat:e,to:d.dataset.mid,off:!d.rx.me},()=>{d.rx.me='';rxDraw(d)});
 }
 function rxClose(){$('tgRx')?.remove()}
@@ -1511,7 +1529,7 @@ function got(d,name){
   const text=String(d.chat).slice(0,200);let note=name+': '+text;
   if(d.to){
     const line=[...$('tgLog').children].find(e=>e.dataset.mid===d.to);if(!line)return;
-    line.rx.them=d.off?'':text.slice(0,4);rxDraw(line);
+    line.rx.them=d.off?'':text.slice(0,4);rxDraw(line);if(line.rx.them==='❤️')heartPop(line);
     if(d.off)return;note=name+' reacted '+line.rx.them;
   }else{const line=bubble(text,false,d.reply);if(d.mid)line.dataset.mid=String(d.mid)}
   sfx('point');
@@ -4447,6 +4465,221 @@ ART.dm=['pickDm','#4256b8'];$('pickDm').style.setProperty('--c',ART.dm[1]);
 $('pickDm').onclick=()=>{if(needName()){reset();choose('dm');say('');show('setup')}};
 if(kind==='dm'){choose('dm');paintHero(kind)}
 </script>
+<script>
+/* ---------- Ping Pong ---------- */
+NAMES.tt='Ping Pong';
+if(kind==='gl')kind='tt';
+$('board').insertAdjacentHTML('beforebegin',`<div id="ttg" hidden><style>
+#ttg{width:min(100%,420px,max(240px,calc((100dvh - 270px)*.577)));margin:0 auto}
+#tts,#ttx{font-family:'Courier Prime',monospace;font-weight:700}
+#tts{display:flex;justify-content:center;gap:14px;margin-bottom:8px;font-size:1.3rem}
+#tts span{color:var(--c)}
+#ttc{display:block;width:100%;aspect-ratio:300/520;border-radius:22px;touch-action:none;background:#fecb70}
+#custom .cbody>#ttopts{flex-basis:100%}
+#ttx{display:none}
+#ttg.full{position:fixed;inset:0;z-index:6;width:100%;background:#fecb70;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box}
+#ttg.full #ttc{width:100%;height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0}
+#ttg.full #tts{position:absolute;left:0;top:50%;transform:translateY(-50%);margin:0;flex-direction:column;align-items:center;justify-content:center;gap:0;width:40px;height:96px;border-radius:0 48px 48px 0;background:#fff;box-shadow:0 3px 10px #0002;pointer-events:none}
+#ttg.full #tts span{line-height:1.5}
+#ttg.full #tts span:first-child{border-top:2px solid #0002;width:20px;text-align:center}
+#ttg.full #ttx{display:block;position:absolute;right:0;top:50%;transform:translateY(-50%);margin:0;min-width:0;width:40px;height:96px;padding:0;border:0;border-radius:48px 0 0 48px;background:#fff!important;color:#111!important;box-shadow:0 3px 10px #0002;writing-mode:vertical-rl;font-size:.85rem;letter-spacing:.12em}
+</style><div id="tts" aria-live="polite"><span style="--c:#f0443e;order:2"></span><span style="--c:#0098c7;order:1"></span></div><canvas id="ttc" width="900" height="1560" role="img" aria-label="Table: drag your paddle to hit the ball"></canvas><button type="button" id="ttx">EXIT</button></div>`);
+$('dmopts').insertAdjacentHTML('afterend','<div class="row" id="ttopts" hidden><label>Points to win<select id="ttto"><option>3</option><option selected>5</option><option>7</option><option>11</option></select></label></div>');
+if(store.get('sa-ttto'))$('ttto').value=store.get('sa-ttto');$('ttto').onchange=()=>store.set('sa-ttto',$('ttto').value);
+/* every phone draws itself at the bottom: what goes over the wire is turned half a circle */
+const TT={w:300,h:520,l:55,rt:245,pr:30,br:13};
+let tt=null,ttDrag=false;
+const ttFlip=b=>({...b,x:TT.w-b.x,y:TT.h-b.y,vx:-b.vx,vy:-b.vy,lx:TT.w-b.lx,ly:TT.h-b.ly});
+const ttSend=o=>{if(!bot&&conn&&conn.open)conn.send({tt:{m:G.m,n:G.n,...o}})};
+function ttPoint(p){
+  if(!G||G.type!=='tt'||G.win)return;
+  G.f={...G.f,[p]:G.f[p]+1};G.srv=p==='h'?'g':'h';G.n++;
+  if(G.f[p]>=G.cfg.to)G.win=p;
+  send();render();
+}
+function ttServe(){
+  const mineServe=G.srv===me;
+  tt.ball={x:TT.w/2,y:mineServe?395:TT.h-395,vx:0,vy:0};tt.hits=0;tt.dead=false;tt.trail=[];tt.tap=tt.flash=null;
+}
+function ttBurst(x,y,dir){tt.flash={x,y,dir,t:12}}
+/* aim sets the spot the ball will touch: off centre angles it, a hard swipe sends it long */
+function ttLaunch(x,y,dir,boost=0){
+  const b=tt.ball,speed=Math.min(11,6.8+tt.hits*.2+boost);
+  x=Math.max(TT.l+TT.br,Math.min(TT.rt-TT.br,x));y=Math.max(86+TT.br,Math.min(434-TT.br,y));
+  b.lx=x;b.ly=y;b.T=Math.max(12,Math.round(Math.abs(y-b.y)/speed));b.t=0;
+  b.vx=(x-b.x)/b.T;b.vy=(y-b.y)/b.T;b.up=false;
+}
+function ttHit(pad,dir,drift,push,miss){
+  const b=tt.ball,off=(b.x-pad.x)/(TT.pr+TT.br);tt.hits++;
+  b.y=pad.y+dir*(TT.pr+TT.br);
+  let x=b.x+off*95+drift*5,depth=175-Math.max(-40,Math.min(150,(push-1)*11));
+  if(miss!=null){x=60+Math.random()*180;depth=110+Math.random()*90;}
+  ttLaunch(x,dir<0?depth:TT.h-depth,dir,miss==null?Math.max(0,Math.min(10,push-1))*.2:0);ttBurst(b.x,b.y,dir);sfx('hit');
+}
+/* 0 on the table, 1 at the top of its arc */
+const ttHigh=b=>!b.T?0:b.up?Math.sin(Math.min(1,(b.t-b.T)/48)*Math.PI*.8):Math.sin(Math.PI*(.35+.65*Math.min(1,b.t/b.T)));
+/* this phone says p won the point; the host keeps the score */
+function ttAward(p){tt.dead=true;if(bot||me==='h')ttPoint(p);else ttSend({k:p==='h'?'miss':'won'})}
+function ttStep(){
+  const b=tt.ball,me_=tt.pad,op=tt.opp,reach=TT.pr+TT.br;
+  const drift=me_.x-tt.lastX;tt.lastX=me_.x;
+  /* how fast the paddle is swinging forward */
+  tt.push=Math.max(0,tt.lastY-me_.y)*.6+tt.push*.4;tt.lastY=me_.y;
+  if(bot){
+    const lv=+$('bot').value,max=[4.2,6,8.5][lv]??6,coming=b.vy<0||(!b.vy&&b.y<TT.h/2);
+    const tx=!b.vy&&coming?b.x:coming&&b.up?b.x+tt.miss:coming?b.lx+tt.miss:TT.w/2,ty=coming&&!tt.wait&&(b.up||!b.vy)?Math.min(b.y,TT.h/2-34):56;
+    op.x+=Math.max(-max,Math.min(max,(tx-op.x)*.35));op.y+=Math.max(-max,Math.min(max,(ty-op.y)*.35));
+    if(tt.wait)tt.wait--;
+  }
+  if(tt.serveIn){b.x+=b.vx;b.y+=b.vy;tt.trail.shift();if(!--tt.serveIn)ttServe();return}
+  if(tt.dead||G.win)return;
+  if(b.vy||b.vx){
+    b.x+=b.vx;b.y+=b.vy;
+    tt.trail.push([b.x,b.y]);if(tt.trail.length>20)tt.trail.shift();
+    if(++b.t===b.T&&!b.up){
+      const inside=b.x>TT.l-TT.br/2&&b.x<TT.rt+TT.br/2&&b.y>86-TT.br&&b.y<434+TT.br;
+      if(inside){b.up=true;tt.tap={x:b.x,y:b.y,t:16};sfx('dart')}
+      /* thrown off the table: the hitter loses. The receiving phone decides */
+      else if(b.vy>0){ttAward(me);return}
+      else if(bot){ttAward(other());return}
+    }
+  }
+  /* my paddle: only this phone decides my hits and misses. The whole path since the last frame counts */
+  const ax=b.x-b.vx-(tt.px??me_.x),ay=b.y-b.vy-(tt.py??me_.y),dx=b.x-me_.x-ax,dy=b.y-me_.y-ay,k=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
+  tt.px=me_.x;tt.py=me_.y;
+  const near=Math.hypot(ax+dx*k,ay+dy*k)<reach+4;
+  if(near&&((b.vy>0&&(b.up||b.y>TT.h/2+12))||(!b.vy&&G.srv===me&&tt.swung))){
+    /* met before the bounce: the ball taps the table first */
+    if(b.vy&&!b.up){tt.tap={x:b.x,y:b.y,t:16};sfx('dart')}
+    ttHit(me_,-1,b.vy?drift:Math.max(-8,Math.min(8,drift)),b.vy?tt.push:Math.min(6,tt.push));ttSend({k:'hit',h:tt.hits,b:{...b}})}
+  else if(bot&&!tt.wait&&Math.hypot(b.x-op.x,b.y-op.y)<reach&&((b.vy<0&&b.up)||(!b.vy&&G.srv!==me))){ttHit(op,1,0,0,[.1,.05,.015][+$('bot').value]??.05);tt.miss=Math.random()<([.18,.1,.04][+$('bot').value]??.1)?(Math.random()<.5?-95:95):(Math.random()-.5)*([95,75,56][+$('bot').value]??75)}
+  /* after its bounce, a ball that gets past is the receiver's miss */
+  const gone=b.x<-TT.br||b.x>TT.w+TT.br||b.y>TT.h+20||b.y<-20;
+  if(gone&&b.up){if(b.vy>0)ttAward(other());else if(bot)ttAward(me)}
+}
+function ttPaint(){
+  const g=$('ttc').getContext('2d'),m=TT.h/2;g.setTransform(3,0,0,3,0,0);g.clearRect(0,0,TT.w,TT.h);
+  g.fillStyle='#78c440';g.fillRect(TT.l,86,TT.rt-TT.l,348);
+  g.fillStyle='#fff';g.fillRect(TT.w/2-5,86,10,348);
+  g.strokeStyle='#000';g.lineWidth=10;g.strokeRect(TT.l,86,TT.rt-TT.l,348);
+  g.fillStyle='#000';g.fillRect(TT.l,m-7,TT.rt-TT.l,14);g.fillStyle='#fff';g.fillRect(TT.l,m-2,TT.rt-TT.l,4);
+  const circle=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+  const paddle=(p,c,dir)=>{
+    const top=dir>0?p.y+22:p.y-52;
+    circle(p.x+7,p.y+2,TT.pr+3,'#0000001f');
+    g.lineWidth=6;g.strokeStyle='#000';g.fillStyle=c;
+    g.strokeRect(p.x-7,top,14,30);g.beginPath();g.arc(p.x,p.y,TT.pr,0,7);g.fill();g.stroke();
+    g.fillRect(p.x-4,dir>0?p.y+TT.pr-6:p.y-49,8,25);
+    g.lineWidth=5;g.beginPath();g.moveTo(p.x-26,p.y+dir*14);g.lineTo(p.x+26,p.y+dir*14);g.stroke();
+  };
+  const b=tt.ball,tap=tt.tap,high=ttHigh(b),r=TT.br*(.85+high*.4);
+  /* long white streak, thin at the tail, following the ball's path */
+  const path=tt.trail.concat([[b.x,b.y]]);
+  if(path.length>2){
+    const left=[],right=[];
+    path.forEach(([x,y],i)=>{const[ax,ay]=path[Math.max(0,i-1)],[cx,cy]=path[Math.min(path.length-1,i+1)],l=Math.hypot(cx-ax,cy-ay)||1,w=r*i/(path.length-1),nx=-(cy-ay)/l*w,ny=(cx-ax)/l*w;left.push([x+nx,y+ny]);right.unshift([x-nx,y-ny])});
+    const fade=g.createLinearGradient(b.x,b.y,path[0][0],path[0][1]);fade.addColorStop(0,'#fff1');fade.addColorStop(1,'#fff');
+    g.fillStyle=fade;g.beginPath();left.concat(right).forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.fill();
+  }
+  paddle(tt.opp,'#0cf',-1);paddle(tt.pad,'#ff5c57',1);
+  /* the shadow slides away as the ball rises and meets it on the bounce */
+  circle(b.x+8+high*34,b.y+high*3,TT.br*.8,'#0000002e');
+  /* table tap: six dark wedges burst around the bounce point */
+  if(tap&&tap.t){
+    const k=(16-tap.t)/16;tap.t--;g.fillStyle='#111';g.globalAlpha=k<.45?1:(1-k)/.55;
+    for(const deg of[-90,-150,-22,28,75,170]){
+      g.save();g.translate(tap.x,tap.y);g.rotate(deg*Math.PI/180);
+      const d=19+k*13;g.beginPath();g.moveTo(d,0);g.lineTo(d+15,-5.5);g.lineTo(d+15,5.5);g.fill();g.restore();
+    }
+    g.globalAlpha=1;
+  }
+  circle(b.x,b.y,r,'#000');circle(b.x,b.y,r*.62,'#fff');
+  if(!b.vy&&!G.win){g.fillStyle='#111';g.textAlign='center';g.font='700 17px "Courier Prime","Courier New",Courier,monospace';g.fillText(G.srv===me?'Swipe into the ball to serve':oppName+' serves',TT.w/2,G.srv===me?TT.h-10:20)}
+}
+function ttLoop(t){
+  if(!tt)return;
+  if(!G||G.type!=='tt'||!$('game').classList.contains('on')){tt.run=false;return}
+  tt.acc+=tt.t?Math.min(100,t-tt.t):16.7;tt.t=t;
+  /* a short breather after each point */
+  while(tt.acc>=16.6){tt.acc-=16.6;if(tt.pause)tt.pause--;else ttStep()}
+  if(!bot&&t-tt.sent>50){tt.sent=t;ttSend({k:'pad',x:tt.pad.x,y:tt.pad.y})}
+  ttPaint();requestAnimationFrame(ttLoop);
+}
+{const x=$('ttx');let raf=0,t0=0,ring=null;
+  const at=(r,a)=>(90-r*Math.sin(a))+' '+(90+r*Math.cos(a));
+  const stop=()=>{cancelAnimationFrame(raf);ring?.remove();ring=null};
+  const leave=()=>{stop();const w=document.createElement('div');w.style.cssText='position:fixed;inset:0;z-index:100;background:#fff';document.body.append(w);
+    w.animate([{opacity:0},{opacity:1}],{duration:200,fill:'forwards'}).onfinish=()=>{$('exit').disabled=false;$('exit').click();$('exit').click();
+      w.animate([{opacity:1},{opacity:0}],{duration:300,delay:150,fill:'forwards'}).onfinish=()=>w.remove()}};
+  const draw=now=>{const p=Math.min(1,(now-t0)/700),a=p*Math.PI;
+    ring.firstChild.setAttribute('d',`M${at(80,0)}A80 80 0 0 1 ${at(80,a)}L${at(50,a)}A50 50 0 0 0 ${at(50,0)}Z`);
+    ring.lastChild.setAttribute('d',`M${at(80,0)}A80 80 0 0 1 ${at(80,a)}`);
+    if(p<1)raf=requestAnimationFrame(draw);else leave()};
+  x.onpointerdown=e=>{e.preventDefault();stop();x.setPointerCapture(e.pointerId);
+    $('ttg').insertAdjacentHTML('beforeend','<svg width="90" height="180" viewBox="0 0 90 180" aria-hidden="true" style="position:absolute;right:0;top:calc(50% - 90px);pointer-events:none"><path fill="#ffffffb3"/><path fill="none" stroke="#0006" stroke-width="4"/></svg>');
+    ring=$('ttg').lastElementChild;t0=performance.now();raf=requestAnimationFrame(draw)};
+  x.onpointerup=x.onpointercancel=stop;x.oncontextmenu=e=>e.preventDefault();
+  x.onclick=e=>{if(e.detail===0)leave()};x.setAttribute('aria-label','Press and hold to exit')}
+/* leaving takes two taps, so the side button shows the question too */
+new MutationObserver(()=>$('ttx').textContent=$('exit').textContent==='Confirm?'?'EXIT':'EXIT').observe($('exit'),{childList:true});
+{const cv=$('ttc'),move=e=>{
+    if(!tt||!ttDrag||!G||G.win)return;const r=cv.getBoundingClientRect();
+    const k=Math.min(r.width/TT.w,r.height/TT.h),x=(e.clientX-r.left-(r.width-TT.w*k)/2)/k,y=(e.clientY-r.top-(r.height-TT.h*k)/2)/k;
+    tt.pad.x=Math.max(TT.pr,Math.min(TT.w-TT.pr,x));
+    /* the paddle sits a little above the finger, so it stays in view */
+    tt.pad.y=Math.max(TT.h/2+34,Math.min(TT.h-56,y-34));
+    if(tt.from&&Math.hypot(tt.pad.x-tt.from.x,tt.pad.y-tt.from.y)>12)tt.swung=true;
+  };
+  cv.onpointerdown=e=>{ttDrag=true;cv.setPointerCapture(e.pointerId);
+    move(e);tt.lastX=tt.px=tt.pad.x;tt.lastY=tt.py=tt.pad.y;tt.from={...tt.pad};tt.swung=false};cv.onpointermove=move;
+  cv.onpointerup=cv.onpointercancel=()=>ttDrag=false;
+}
+const ttNew=newGame;newGame=function(cfg,type=kind){
+  if(type==='tt'&&!cfg)cfg={to:+$('ttto').value,max:50,size:6};
+  ttNew(cfg,type);if(type==='tt')Object.assign(G,{srv:Math.random()<.5?'h':'g',n:0});
+};
+const ttMerge=merge;merge=function(n){
+  if(G&&G.type==='tt'&&n.m===G.m){if(n.n>G.n)Object.assign(G,{n:n.n,f:n.f,win:n.win,srv:n.srv});return}
+  ttMerge(n);
+};
+const ttWire=wire;wire=function(c){ttWire(c);c.on('data',d=>{
+  const s=d.tt;if(conn!==c||!s||!tt||!G||G.type!=='tt'||s.m!==G.m||s.n!==G.n)return;
+  if(s.k==='pad'){const p=ttFlip({x:+s.x,y:+s.y,vx:0,vy:0});tt.opp={x:p.x,y:p.y}}
+  else if(s.k==='hit'){tt.ball=ttFlip(s.b);tt.hits=s.h;tt.pause=0;tt.serveIn=0;tt.dead=false;tt.trail=[];ttBurst(tt.ball.x,tt.ball.y,Math.sign(tt.ball.vy));sfx('hit')}
+  else if((s.k==='miss'||s.k==='won')&&me==='h'){tt.dead=true;ttPoint(s.k==='miss'?'h':'g')}
+})};
+const ttRender=render;render=function(){
+  if(!G||G.type!=='tt'){$('ttg').hidden=true;return ttRender()}
+  show('game');
+  ['race','stop','four','hammer','zip','lights','shapes','darts','match','paint','chop','mole','tn','rev','ws','dtg','esg','pzg','pzkey','ppg','grg','x21g','leng','wg','tugg','wrg','ndg','ccg','dmg'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
+  sb.hidden=hb.hidden=true;hb.innerHTML='';delete $('pop').dataset.mole;
+  $('board').innerHTML='';drawn='';$('game').dataset.g='tt';$('ttg').hidden=false;
+  if(!tt||tt.m!==G.m){tt={m:G.m,n:-1,pad:{x:150,y:462},opp:{x:150,y:56},lastX:150,lastY:462,push:0,miss:0,wait:0,acc:0,sent:0,pause:0,t:0,run:false,score:{h:0,g:0}}}
+  if(tt.n!==G.n){
+    const scored=G.f[me]>tt.score[me],lost=G.f[other()]>tt.score[other()];
+    if((scored||lost)&&!G.win){sfx(scored?'point':'bad');buzz(scored?[40,50,80]:[120])}
+    tt.n=G.n;tt.score={...G.f};if(G.n&&tt.ball){tt.serveIn=40;tt.dead=true}else{ttServe();tt.pause=30}tt.wait=75;
+  }
+  [me,other()].forEach((p,i)=>{const e=$('tts').children[i];if(e.textContent!==''&&+e.textContent<G.f[p])e.animate([{scale:1},{scale:2,offset:.35},{scale:1}],{duration:420,easing:'ease-out'});e.textContent=G.f[p];e.setAttribute('aria-label',(i?oppName:'You')+' '+G.f[p])});
+  const over=!!G.win;
+  $('ttg').classList.toggle('full',!over);
+  $('role').hidden=!over;$('role').classList.toggle('winner',over);
+  $('role').textContent=over?(G.win===me?'You win!':oppName+' wins'):'';
+  $('again').hidden=!over;
+  if(over)holdAgain();
+  if(!tt.run){tt.run=true;tt.t=0;requestAnimationFrame(ttLoop)}
+};
+const ttReset=reset;reset=function(){tt=null;ttDrag=false;ttReset();$('ttg').hidden=true};
+document.fonts?.load('700 16px "Courier Prime"');
+const ttChoose=choose;choose=function(k){
+  ttChoose(k);$('ttopts').hidden=k!=='tt';
+  if(k==='tt')$('about').textContent='Drag your paddle to hit the ball back.\nHit it off centre to angle your shot.\nEach shot must touch the other half once, or you lose the point.\nA hard swipe makes it faster.';
+};
+$('pickDm').insertAdjacentHTML('afterend','<button class="card" id="pickTt"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="#fecb70"/><rect x="34" y="10" width="52" height="70" fill="#78c440" stroke="#111" stroke-width="3"/><path d="M60 10v70" stroke="#fff" stroke-width="3"/><path d="M32 45h56" stroke="#111" stroke-width="4"/><g stroke="#111" stroke-width="3"><circle cx="30" cy="70" r="13" fill="#ff5c57"/><circle cx="90" cy="20" r="13" fill="#0cf"/><circle cx="68" cy="56" r="6" fill="#fff"/></g></svg><b>Ping Pong</b><br><small>2 players</small></button>');
+ART.tt=['pickTt','#4f8f3a'];$('pickTt').style.setProperty('--c',ART.tt[1]);
+$('pickTt').onclick=()=>{if(needName()){reset();choose('tt');say('');show('setup')}};
+if(kind==='tt'){choose('tt');paintHero(kind)}
+</script>
 <style>
 .card{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
 .card.gone{display:none!important}.card.dim{opacity:.45}
@@ -4460,6 +4693,13 @@ if(kind==='dm'){choose('dm');paintHero(kind)}
 #tabs i{position:absolute;left:0;bottom:-1px;width:33.333%;height:2px;pointer-events:none;transition:transform .25s ease}
 #tabs i::before{content:"";display:block;width:36px;height:100%;margin:0 auto;border-radius:2px;background:#2dd4bf}
 @media(prefers-reduced-motion:reduce){#tabs i{transition:none}}
+.cards .card{touch-action:manipulation}
+.heart{position:absolute;left:50%;top:40%;width:64px;height:64px;margin:-32px 0 0 -32px;z-index:2;pointer-events:none;fill:#ff3b6b;filter:drop-shadow(0 3px 10px #0007);animation:heart .8s ease-out both}
+.heart.off{fill:#fff;animation-name:heartOff;animation-duration:.6s}
+@keyframes heart{0%{opacity:0;transform:scale(.2)}25%{opacity:1;transform:scale(1.15)}40%{transform:scale(.95)}55%,75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:translateY(-14px) scale(.9)}}
+@keyframes heartOff{0%{opacity:0;transform:scale(1)}20%{opacity:.95}100%{opacity:0;transform:translateY(16px) scale(.4)}}
+@media(prefers-reduced-motion:reduce){.heart{animation-name:heartFade!important}}
+@keyframes heartFade{0%,100%{opacity:0}30%,70%{opacity:1}}
 #tabNone{text-align:center;margin:28px 12px;opacity:.75}
 .card.sel{outline:4px solid #ffd166;outline-offset:2px}
 .card.sel::before{content:"✓";position:absolute;top:6px;left:8px;z-index:1;width:28px;height:28px;border-radius:50%;background:#ffd166;color:#12302e;font:700 18px/28px sans-serif}
@@ -4534,11 +4774,45 @@ addEventListener('scroll',()=>clearTimeout(timer),{capture:true,passive:true});
 addEventListener('pointerdown',e=>{if(!e.isPrimary)clearTimeout(timer)},true);
 ['pointerup','pointercancel','pointerleave'].forEach(t=>box.addEventListener(t,()=>clearTimeout(timer)));
 /* the finger lifting after a hold must not open the game */
+/* double tap to favourite; a single tap waits a moment before opening the game */
+let last=null,wait=0,pass=false;
+function like(c){
+  const i=fav.indexOf(c.id),on=i<0;on?fav.push(c.id):fav.splice(i,1);store.set('sa-fav',JSON.stringify(fav));sfx('step');
+  c.querySelectorAll('.heart').forEach(h=>h.remove());
+  c.insertAdjacentHTML('beforeend','<svg class="heart'+(on?'':' off')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8.200 3.200 4.500 6.900 4.500c2.100 0 3.900 1.100 5.100 2.900 1.200-1.800 3-2.900 5.100-2.900 3.700 0 5.900 3.700 4.400 7.200C19.500 16.400 12 21 12 21z"/></svg>');
+  const h=c.lastElementChild;setTimeout(()=>{h.remove();apply()},on?800:600);
+}
+box.addEventListener('click',e=>{const t=e.target.closest('.card');
+  if(!t||picking||held||pass||!e.detail)return;
+  e.stopPropagation();e.preventDefault();clearTimeout(wait);
+  if(last===t){last=null;like(t);return}
+  last=t;wait=setTimeout(()=>{last=null;if(t.offsetParent){pass=true;t.click();pass=false}},280);
+},true);
 box.addEventListener('click',e=>{const c=picking&&e.target.closest('.card');if(c){e.stopPropagation();e.preventDefault();sel.has(c.id)?sel.delete(c.id):sel.add(c.id);apply();return}
   if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
 box.addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(!c)return;e.preventDefault();if(!touch&&!picking&&!$('cardMenu'))menu(c)});
 apply();
 })();
 </script>
+<style>
+#tts,#ttx,#ttg canvas{font-family:'Courier Prime','Courier New',Courier,monospace!important}
+#ttg.full #tts,#ttg.full #ttx{width:46px!important;height:104px!important;min-height:0;background:#fff!important;box-shadow:none!important}
+#ttg.full #tts{border-radius:0 52px 52px 0!important;justify-content:center;gap:2px;font-size:1.6rem}
+#ttg.full #tts span{display:block;line-height:1;width:auto!important;border:0!important;transform:rotate(-90deg)}
+#ttg.full #tts::after{content:"·";order:1;color:#3a4254;line-height:.5}
+#ttg.full #tts span:first-child{order:2!important}#ttg.full #tts span:last-child{order:0!important}
+#ttg.full #ttx{border-radius:52px 0 0 52px!important;color:#3a4254!important;font-size:1.05rem;font-weight:700;letter-spacing:.08em;transform:translateY(-50%) rotate(180deg);right:auto!important;left:calc(100% - 46px);border-radius:0 52px 52px 0!important;line-height:46px;text-align:center}
+.cards .card br{display:none}.cards .card small{display:block}
+</style>
+<style>
+#ttg.full #tts,#ttg.full #ttx{width:42px!important;height:84px!important;padding:0!important;line-height:42px}
+#ttg.full #tts{border-radius:0 42px 42px 0!important;font-size:1.25rem;line-height:1}
+#ttg.full #ttx{border-radius:0 42px 42px 0!important;left:calc(100% - 42px)!important;font-size:.95rem}
+#ttg.full #tts::before{content:"";position:absolute;left:calc(50% - 3px);top:18px;bottom:18px;width:6px;border-radius:6px;background:#0000004d}
+#ttg.full #tts{font-size:1.6rem!important}
+#ttg.full #tts span{position:relative;z-index:1}
+#ttg.full #tts::after{position:relative;z-index:1}
+</style>
+<style>#ttx{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#ttg.full #ttx:active{transform:translateY(-50%) rotate(180deg)!important}</style>
 </body>
 </html>
