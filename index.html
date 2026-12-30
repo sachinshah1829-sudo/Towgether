@@ -300,7 +300,8 @@ const say=t=>$('msg').textContent=t;
 const toTop=()=>{scrollTo({top:0,behavior:'instant'});document.querySelector('main').scrollTop=0};
 history.scrollRestoration='manual';
 /* a newly opened screen starts at the top; re-showing the same one keeps your place */
-const show=id=>{const moved=!document.getElementById(id)?.classList.contains('on');document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));if(moved)toTop()};
+let homeY=0;
+const show=id=>{const on=document.querySelector('section.on')?.id,moved=on!==id;if(moved&&on==='home')homeY=scrollY;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));if(moved){toTop();if(id==='home')scrollTo({top:homeY,behavior:'instant'})}};
 const myName=()=>$('name').value.trim()||'Player';
 
 function paintTheme(){
@@ -4774,20 +4775,6 @@ addEventListener('scroll',()=>clearTimeout(timer),{capture:true,passive:true});
 addEventListener('pointerdown',e=>{if(!e.isPrimary)clearTimeout(timer)},true);
 ['pointerup','pointercancel','pointerleave'].forEach(t=>box.addEventListener(t,()=>clearTimeout(timer)));
 /* the finger lifting after a hold must not open the game */
-/* double tap to favourite; a single tap waits a moment before opening the game */
-let last=null,wait=0,pass=false;
-function like(c){
-  const i=fav.indexOf(c.id),on=i<0;on?fav.push(c.id):fav.splice(i,1);store.set('sa-fav',JSON.stringify(fav));sfx('step');
-  c.querySelectorAll('.heart').forEach(h=>h.remove());
-  c.insertAdjacentHTML('beforeend','<svg class="heart'+(on?'':' off')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8.200 3.200 4.500 6.900 4.500c2.100 0 3.900 1.100 5.100 2.900 1.200-1.800 3-2.900 5.100-2.900 3.700 0 5.900 3.700 4.400 7.200C19.500 16.400 12 21 12 21z"/></svg>');
-  const h=c.lastElementChild;setTimeout(()=>{h.remove();apply()},on?800:600);
-}
-box.addEventListener('click',e=>{const t=e.target.closest('.card');
-  if(!t||picking||held||pass||!e.detail)return;
-  e.stopPropagation();e.preventDefault();clearTimeout(wait);
-  if(last===t){last=null;like(t);return}
-  last=t;wait=setTimeout(()=>{last=null;if(t.offsetParent){pass=true;t.click();pass=false}},280);
-},true);
 box.addEventListener('click',e=>{const c=picking&&e.target.closest('.card');if(c){e.stopPropagation();e.preventDefault();sel.has(c.id)?sel.delete(c.id):sel.add(c.id);apply();return}
   if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
 box.addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(!c)return;e.preventDefault();if(!touch&&!picking&&!$('cardMenu'))menu(c)});
