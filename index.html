@@ -1632,7 +1632,7 @@ function ping(){
   if(!mate||!lobby?.open){if(!mate){beat?.close();beat=null;seenMate=0;checked=false}return}
   if(beatFor!==mate.code){beat?.close();beat=null;beatFor=mate.code;seenMate=0;checked=false}
   if(beat?.open&&Date.now()-seenMate<12000)return beat.send({t:'ping',from:myPair,name:myName()});
-  if(beat&&Date.now()-beatAt<8000){if(beat.open)beat.send({t:'ping',from:myPair,name:myName()});return}
+  if(beat&&Date.now()-beatAt<5000){if(beat.open)beat.send({t:'ping',from:myPair,name:myName()});return}
   if(beat){checked=true;beat.close()}
   const c=beat=lobby.connect('towgether-'+mate.code,{serialization:'json',reliable:true});beatAt=Date.now();
   c.on('open',()=>c.send({t:'ping',from:myPair,name:myName()}));
@@ -1652,7 +1652,7 @@ function revive(){
 }
 document.addEventListener('visibilitychange',revive);addEventListener('online',revive);addEventListener('pageshow',revive);
 addEventListener('pagehide',()=>{if(beat?.open)beat.send({t:'gone',from:myPair})});
-setInterval(ping,4000);setInterval(presence,500);presence();
+setInterval(ping,1500);ping();setInterval(presence,500);presence();
 </script>
 
 <style>#chop canvas{display:block;width:100%;max-width:360px;margin:8px auto;border-radius:16px;touch-action:none}#chop .row{gap:8px}#chop button{flex:1;min-height:72px;font-size:1.2rem;touch-action:none}</style>
@@ -5887,6 +5887,35 @@ const R=render;render=function(){
     if(shown!==key+'w'){shown=key+'w';sfx('win');shower('win')}
   }else $('role').classList.remove('winner');
 };
+})();
+</script>
+<style>
+#game #tgDock #tgReact button{flex:0 1 48px!important;width:48px;height:auto!important;min-height:0!important;aspect-ratio:1;border-radius:50%!important;padding:0}
+#tgChat{z-index:40!important}
+body:has(#tgChat:not([hidden])) :is(#tgReact,#tgFab){visibility:hidden}
+#game #tgFab,.row>#tgFab{margin-left:auto!important}
+#msg{top:calc(62px + env(safe-area-inset-top,0px))!important;box-sizing:border-box;max-width:calc(100vw - 24px)!important;white-space:normal!important;pointer-events:none}
+#game #role.winner:not(:empty){display:flex!important;visibility:visible!important;opacity:1!important;z-index:9}
+</style>
+<script>
+/* a game that hid the result line must not keep it hidden in the next one; start rounds together */
+(()=>{
+let lag=0,known=null;
+const w=wire;wire=function(c){w(c);
+  const ask=()=>{if(c.open)c.send({ck:performance.now()})};
+  c.on('open',()=>[300,1000,2000].forEach(t=>setTimeout(ask,t)));
+  c.on('data',d=>{
+    if(d?.ck!=null&&c.open)c.send({ack:d.ck});
+    if(d?.ack!=null){const half=(performance.now()-d.ack)/2;lag=lag?Math.min(lag,half):half}
+  });
+};
+const m=merge;merge=function(...a){const r=m.apply(this,a);if(G)known=G.m;return r};
+const draw=render;render=function(...a){
+  if(G&&G.m!==known){known=G.m;if(conn?.open&&lag){setTimeout(()=>render(...a),Math.min(lag,800));return}}
+  $('role').hidden=false;return draw.apply(this,a);
+};
+/* partner's ping proves they are online: turn the dot green at once */
+const h=heard;heard=function(d){if(d?.t==='ping'&&mate&&d.from===mate.code){seenMate=Date.now();presence()}return h.apply(this,arguments)};
 })();
 </script>
 </body>
