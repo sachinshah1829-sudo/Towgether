@@ -4849,13 +4849,14 @@ function round(first){
   g.classList.remove('leave','result');g.classList.add('memo');card.classList.remove('out','wait');
   $('pizme').classList.remove('win');$('pizfoe').classList.remove('win');card.hidden=true;void g.offsetWidth;
   
-  later(()=>card.classList.add('out'),(3000)-350);
+  /* memorise time starts only once the 3-2-1 cover is gone */
+  later(()=>{later(()=>card.classList.add('out'),3000-350);
   $('pizcard').hidden=false;$('piztray').hidden=true;$('pizbell').classList.remove('ready','rung');$('pizfoebell').classList.remove('rung');$('role').textContent='Memorise the order';
   if(first)countdown();
   later(()=>{s.open=true;g.classList.remove('memo');$('pizcard').hidden=true;$('piztray').hidden=false;$('role').textContent='Make the pizza!';sfx('go');
     if(bot){const list=order(r),gap=[2600,1800,1100][+$('bot').value]??1800;
       list.forEach((t,i)=>later(()=>{if(G.log.length!==r)return;s.foe.push(t);draw($('pizfoe'),s.foe);if(s.foe.length===list.length)later(()=>{give('g',r)},[1500,1000,600][+$('bot').value]??1000)},gap*(i+1)*(.8+Math.random()*.4)))}
-  },3000);
+  },3000)},0);
 }
 T.forEach((icon,t)=>{const b=document.createElement('button');b.type='button';b.innerHTML=icon;b.setAttribute('aria-label','Add '+NAME[t]);
   b.onpointerdown=e=>{if(!st?.open||st.lock||!e.isPrimary)return;e.preventDefault();b.setPointerCapture(e.pointerId);
@@ -6058,6 +6059,8 @@ body>#tgFab#tgFab.new{background:var(--acc2)!important}
 <style>
 #gate{position:fixed;inset:0;z-index:9999;overflow:hidden}
 body.gating #board.sheet button{visibility:hidden!important}
+body.gating #pizg .pie span{visibility:hidden!important}
+body.gating #pizg #pizmid{visibility:hidden!important}
 #fmclap{height:16px!important}
 #fmclue{min-height:0!important;padding:12px 10px!important}
 #fmfull{padding-bottom:10px!important}
