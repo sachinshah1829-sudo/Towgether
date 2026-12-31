@@ -5277,6 +5277,7 @@ const bHide=tool('🙈 Hide',()=>bulk(hid,'sa-hide',true));
 const bShow=tool('👁️ Unhide',()=>bulk(hid,'sa-hide',false));
 tool('Select all',()=>{shown().forEach(c=>sel.add(c.id));apply()});
 tool('Cancel',()=>stopPick());
+addEventListener('DOMContentLoaded',()=>apply());
 function startPick(id){picking=true;sel.clear();if(id)sel.add(id);apply()}
 function stopPick(){picking=false;sel.clear();apply()}
 function apply(){
@@ -5716,7 +5717,7 @@ body:has(#game.on[data-g=p]):not(:has(#again:not([hidden]))){background:#f4fbfa!
 #game[data-g=p] #pcan{border-radius:0}
 /* other games: spare height is filled or shared above and below */
 #gstage{display:flex;flex-direction:column}
-#gfit{flex:none;width:100%;margin:auto 0}
+#gfit{flex:none;width:100%;margin:0 0 auto}
 </style>
 <style>
 body:has(#game.on:is([data-g=k],[data-g=tug])) main{padding-left:2px!important;padding-right:2px!important}
@@ -5750,7 +5751,7 @@ body:has(#game.on:is([data-g=k],[data-g=tug])) main{padding-left:0!important;pad
 <script>
 (()=>{
 /* boxes that take up whatever height is left; several in one game share it (rows = how many sit on top of each other) */
-const grow={po:['#poq'],f:['#board.sheet'],t:['#hit'],r:['#rtable'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
+const grow={po:['#poq'],f:['#board.sheet'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
   cc:['#ccr ol'],nd:['#ndl'],sl:['#slcard'],fm:['#fmcard'],pour:['#pstage'],dt:['#dtpad button',2],pp:['#ppcard'],pza:['#pizg'],tt:['#game #ttg:not(.full) #ttc']};
 let changed=[],last='';
 const undo=()=>{changed.forEach(el=>['height','min-height','max-height'].forEach(p=>el.style.removeProperty(p)));changed=[]};
@@ -5928,8 +5929,8 @@ const h=heard;heard=function(d){if(d?.t==='ping'&&mate&&d.from===mate.code){seen
 #msg:not(:empty):not(.gone):not(body:has(#home.on) .paired){display:flex!important;align-items:center;justify-content:center;text-align:center;height:max-content!important;bottom:auto!important;font-size:1rem!important;line-height:1.35!important;padding:10px 18px!important}
 #msg.busy::before{flex:none}
 #tgRx{z-index:45}.tgHeart,.tgFly{z-index:46}
-#rtable{margin-top:10px!important;font-size:.85rem}
-#rtable th,#rtable td{padding:2px 4px!important;line-height:1.35}
+#rtable{margin-top:12px!important;font-size:1rem}
+#rtable th,#rtable td{padding:9px 4px!important;line-height:1.35}
 #rtable tfoot th,#rtable tfoot td,#rtable tfoot td.champ{font-size:1rem}
 </style>
 <script>
@@ -5951,5 +5952,22 @@ $('again').onclick=function(e){
 };
 })();
 </script>
+<style>
+/* the chat button floats over the game instead of reserving a strip */
+body{padding-bottom:env(safe-area-inset-bottom,0px)!important}
+main,body:has(#game.on) main{padding-bottom:8px!important}
+#game #tgDock:has(>#tgReact[hidden]){height:0;margin:0!important}
+#game #tgDock:has(>#tgReact[hidden]) #tgFab{position:fixed!important;right:12px!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;margin:0!important;z-index:6}
+#game .row:has(>#again[hidden]):not(:has(>#tgFab)){margin-top:0!important;margin-bottom:0!important}
+</style>
+<style>
+/* permission game: breathing room around the progress bar and question */
+#game #podots{margin-top:14px}
+#game #poq{margin:22px 0 26px}
+</style>
+<style>
+/* stop the clock: a normal-sized button, not one stretched to fill the screen */
+#game #hit{height:140px!important;min-height:140px!important;width:100%}
+</style>
 </body>
 </html>
