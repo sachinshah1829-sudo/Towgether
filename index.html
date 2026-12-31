@@ -5994,5 +5994,12 @@ let told='';const r=render;render=function(){r.apply(this,arguments);
 };
 })();
 </script>
+<style>
+/* action button sits at the bottom; the chat button floats over it */
+#game:is([data-g=t],[data-g=r]) #gfit{min-height:100%;display:flex;flex-direction:column}
+#game[data-g=t] #stop:not([hidden]),#game[data-g=r] #lights:not([hidden]){flex:1;display:flex;flex-direction:column;align-items:stretch}
+#game[data-g=t] #hit{margin-top:auto!important;flex:none}
+#game[data-g=r] #rhold{order:9;margin-top:auto!important;flex:none}
+</style>
 </body>
 </html>
