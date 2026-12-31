@@ -1245,8 +1245,8 @@ function makePeer(id){
     if(peer!==p)return;
     if(e.type==='peer-unavailable')say('Looking for the room… Check the code and ask the host to open their tab.');
     else if(e.type!=='unavailable-id')say('Network problem. Retrying…');
-    if(p.destroyed)setTimeout(()=>{if(peer===p)me==='h'?host(code):join(code)},2000);
   });
+  p.on('close',()=>setTimeout(()=>{if(peer===p)me==='h'?host(code):join(code)},2000));
   return p;
 }
 function host(c){
@@ -1351,6 +1351,7 @@ function closeAsk(){ask=null;clearTimeout(askTimer);$('tgAsk').hidden=true}
 function heard(d){
   if(!d||typeof d.from!=='string'||d.from.length!==8)return;
   const name=String(d.name||'Partner').slice(0,14),known=mate&&mate.code===d.from;
+  if(d.t==='pair'&&known){tell(d.from,{t:'paired'});return}
   if(d.t==='pair'||(d.t==='invite'&&known&&NAMES[d.kind]&&/^[A-Z2-9]{5}$/.test(d.room))){
     if(d.t==='invite'&&(said.has(d.room)||code===d.room&&peer))return;
     ask={...d,name};$('tgAsk').hidden=false;if(d.t==='invite')sfx('invite');else buzz(30);
@@ -1384,7 +1385,9 @@ function openLobby(){
     heard(d);
   }));
   p.on('disconnected',()=>setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect()},2000));
-  p.on('error',e=>{if(e.type!=='peer-unavailable'&&p.destroyed)setTimeout(openLobby,5000)});
+  p.on('error',e=>{if(e.type==='peer-unavailable'&&wanted&&String(e.message).includes(wanted)){wanted='';say('Could not reach your partner. Check the code and ask them to open the game.')}});
+  /* the server can hold our ID for a while after a drop, so keep trying */
+  p.on('close',()=>setTimeout(()=>{if(lobby===p)openLobby()},5000));
 }
 
 /* ---------- sound effects, made in the browser ---------- */
@@ -1635,6 +1638,12 @@ function presence(){
   who.classList.add('who');who.classList.toggle('up',up);
   if(who.title!==t){who.title=t;who.setAttribute('aria-label','Paired with '+mate.name+', '+t)}
 }
+function revive(){
+  if(document.hidden)return;
+  if(lobby&&!lobby.destroyed&&lobby.disconnected)lobby.reconnect();
+  beat?.close();beat=null;ping();
+}
+document.addEventListener('visibilitychange',revive);addEventListener('online',revive);addEventListener('pageshow',revive);
 addEventListener('pagehide',()=>{if(beat?.open)beat.send({t:'gone',from:myPair})});
 setInterval(ping,4000);setInterval(presence,500);presence();
 </script>
