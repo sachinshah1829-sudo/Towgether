@@ -1623,21 +1623,6 @@ function place(){
   else if(!row){const home=document.body;if(fab.parentNode!==home)home.append(fab)}
 }
 setInterval(place,200);
-/* drag the floating chat button anywhere; it stays put inside the reaction row */
-(()=>{
-const f=$('tgFab');let d=null,moved=false,pos=null;
-try{pos=JSON.parse(store.get('tg-fab'))}catch(e){}
-const put=()=>{if(f.parentNode===dock||!pos){f.style.removeProperty('left');f.style.removeProperty('top');f.style.removeProperty('right');f.style.removeProperty('bottom');return}
-  const x=Math.max(4,Math.min(innerWidth-58,pos.x*innerWidth)),y=Math.max(4,Math.min(innerHeight-58,pos.y*innerHeight));
-  [['left',x+'px'],['top',y+'px'],['right','auto'],['bottom','auto']].forEach(([k,v])=>f.style.setProperty(k,v,'important'))};
-f.style.touchAction='none';
-f.addEventListener('pointerdown',e=>{moved=false;if(f.parentNode===dock)return;const r=f.getBoundingClientRect();d={x:e.clientX,y:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top};f.setPointerCapture(e.pointerId)});
-f.addEventListener('pointermove',e=>{if(!d||(!moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<8))return;moved=true;pos={x:(e.clientX-d.dx)/innerWidth,y:(e.clientY-d.dy)/innerHeight};put()});
-const end=()=>{if(d&&moved)store.set('tg-fab',JSON.stringify(pos));d=null};
-f.addEventListener('pointerup',end);f.addEventListener('pointercancel',end);
-addEventListener('click',e=>{if(moved&&f.contains(e.target)){e.stopImmediatePropagation();moved=false}},true);
-setInterval(put,200);
-})();
 /* ---------- partner online / offline ---------- */
 var seenMate=0,checked=false;
 let beat=null,beatAt=0,beatFor='';
