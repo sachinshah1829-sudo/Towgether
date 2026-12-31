@@ -7,6 +7,26 @@
 <title>Towgether</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 40'%3E%3Ccircle cx='15' cy='20' r='13' fill='%230f766e'/%3E%3Ccircle cx='27' cy='20' r='13' fill='%23b4457a' fill-opacity='.85'/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<script>
+/* global start gate: no timer, bot, loop or sound runs until 3-2-1 ends */
+(()=>{
+window.gateEnd=0;window.perfEnd=0;
+/* clocks started during the countdown begin from its end */
+const dn=Date.now.bind(Date),pn=performance.now.bind(performance);
+window.natNow=dn;window.natPerf=pn;
+Date.now=()=>Math.max(dn(),gateEnd);performance.now=()=>Math.max(pn(),perfEnd);
+const st=window.setTimeout.bind(window),ct=window.clearTimeout.bind(window),si=window.setInterval.bind(window),
+  raf=window.requestAnimationFrame.bind(window),caf=window.cancelAnimationFrame.bind(window);
+window.natTimeout=st;
+const held=()=>gateEnd-dn(),T=new Map,F=new Map;
+window.setTimeout=(fn,ms,...a)=>{if(typeof fn!=='function')return st(fn,ms,...a);let id;
+  const run=()=>{if(held()>0){T.set(id,st(run,held()));return}T.delete(id);fn(...a)};id=st(run,ms);return id};
+window.clearTimeout=window.clearInterval=id=>{ct(T.has(id)?T.get(id):id);T.delete(id)};
+window.setInterval=(fn,ms,...a)=>si(typeof fn==='function'?()=>{if(held()<=0)fn(...a)}:fn,ms);
+window.requestAnimationFrame=fn=>{let id;const run=t=>{if(held()>0){F.set(id,raf(run));return}F.delete(id);fn(t)};id=raf(run);return id};
+window.cancelAnimationFrame=id=>{caf(F.has(id)?F.get(id):id);F.delete(id)};
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 (()=>{let t;try{t=localStorage.getItem('sa-theme')}catch(e){}
@@ -392,10 +412,12 @@ function popup(list,ms){
   pops.push(setTimeout(()=>$('pop').hidden=true,list.length*ms));
 }
 const countdown=()=>{};
-const startCover=()=>{unpop();const el=$('pop');el.hidden=false;el.classList.add('count');el.innerHTML='<div class="veil"></div>';
-  const v=el.firstChild,buzz=(n,ms)=>{try{sfx(n);navigator.vibrate?.(ms)}catch(e){}};
-  [[200,'calc(66% + 20vh)'],[1200,'calc(33% + 20vh)'],[2400,'0%']].forEach(([t,h],k)=>pops.push(setTimeout(()=>{v.style.height=h;buzz(k<2?'beep':'go',k<2?40:120)},t)));
-  pops.push(setTimeout(()=>{el.hidden=true;el.textContent=''},3000))};
+const startCover=()=>{unpop();gateEnd=natNow()+3000;perfEnd=natPerf()+3000;const run=gateEnd;
+  let el=$('gate');if(!el){el=document.createElement('div');el.id='gate';document.body.append(el)}
+  el.hidden=false;el.innerHTML='<div class="veil"></div>';document.body.classList.add('gating');
+  const v=el.firstChild,buzz=(n,ms)=>{try{sfx(n,1);navigator.vibrate?.(ms)}catch(e){}};
+  [[200,'calc(66% + 20vh)'],[1200,'calc(33% + 20vh)'],[2400,'0%']].forEach(([t,h],k)=>natTimeout(()=>{if(run!==gateEnd)return;v.style.height=h;buzz(k<2?'beep':'go',k<2?40:120)},t));
+  natTimeout(()=>{if(run===gateEnd){el.hidden=true;el.textContent='';document.body.classList.remove('gating')}},3000)};
 function markWinner(){
   if(!G||G.type==='po')return;
   const o=other(),diff=G.type==='p'?G.res[me]-G.res[o]:G.type==='m'||G.type==='pza'?wins(me)-wins(o):G.type==='h'||G.type==='d'?total(me)-total(o):
@@ -413,8 +435,7 @@ function markWinner(){
 function holdAgain(){
   if(done_===G.m)return;done_=G.m;unpop();
   setTimeout(markWinner,0);
-  $('again').disabled=$('exit').disabled=true;
-  setTimeout(()=>$('again').disabled=$('exit').disabled=false,1500);
+  $('again').disabled=$('exit').disabled=false;
 }
 
 /* ---------- drawing ---------- */
@@ -1440,7 +1461,7 @@ const FX={drop:()=>{thud(190);thud(170,.11,.12)},
 /* subtle vibration for the same moments, even when sound is muted */
 const BUZZ={drop:10,hit:20,dart:20,point:25,bad:[30,40,30],go:15,invite:[30,60,30],win:[30,50,30,50,60],tie:[25,60,25],lose:60};
 const buzz=n=>{if(n&&navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(n)};
-const sfx=n=>{buzz(BUZZ[n]);if(soundOn&&ac)FX[n]()};
+const sfx=(n,cover)=>{if(!cover&&natNow()<gateEnd)return;buzz(BUZZ[n]);if(soundOn&&ac)FX[n]()};
 function wake(){if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(A){ac=new A();setup()}}if(ac?.state!=='running')ac?.resume()}
 ['pointerdown','keydown','touchend'].forEach(e=>document.addEventListener(e,wake,true));
 const ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>';
@@ -2800,14 +2821,12 @@ function esStart(){
   esStop();
   const r=esRun={key:G.m+'-'+G.i,typed:'',ready:false,sent:false},code=esCode();
   esBoxes('');esOk('');esCard('');$('espad').hidden=true;
-  const end=performance.now()+3000;$('escall').className='';
-  (function count(){
+  $('escall').className='';$('escall').textContent='Level '+(esLv()+1);startCover();
+  esTimer=setTimeout(()=>{
     if(!esLive(r))return;
-    const left=(end-performance.now())/1000;
-    if(left>0){$('escall').textContent='Level '+(esLv()+1)+' · '+left.toFixed(2);esTimer=setTimeout(count,40);return}
     $('escall').textContent='';esCard(code);
     esTimer=setTimeout(()=>{if(!esLive(r))return;esCard('');r.ready=true;$('espad').hidden=false;$('espad').scrollIntoView({block:'nearest',behavior:'smooth'});$('escall').textContent='What was the number?'},[300,250,210][esLv()]);
-  })();
+  },3000);
 }
 $('espad').onclick=e=>{
   const b=e.target.closest('button'),r=esRun;
@@ -3143,7 +3162,6 @@ const sndCall=dtCall;dtCall=function(text,color){
 /* Eyesight: countdown, card flash, keypad */
 const sndStart=esStart;esStart=function(){
   sndStart();const r=esRun;
-  [0,1000,2000].forEach(t=>setTimeout(()=>{if(esLive(r))sfx('beep')},t));
 };
 const sndCard=esCard;esCard=function(t){sndCard(t);if(t&&G.stage==='play')sfx('go')};
 $('espad').addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)'))sfx('drop')});
@@ -3821,7 +3839,7 @@ const gRender=render;render=function(){
   }
   if(over){holdAgain();return}
   $('role').classList.remove('winner');
-  $('role').textContent=!mine_?'Choose your secret word':!theirs?'Waiting for '+oppName+'’s word':my?'Your turn':oppName+' is thinking';
+  $('role').textContent=!mine_?'Pick a secret word':!theirs?'Waiting for '+oppName+'’s word':my?'Your turn':oppName+' is thinking';
 };
 $('pickWg').onclick=()=>{if(needName()){reset();choose('wg');say('');show('setup')}};
 if(kind==='wg'){choose('wg');paintHero(kind)}
@@ -4639,6 +4657,7 @@ function ttStep(){
   tt.px=me_.x;tt.py=me_.y;
   const near=Math.hypot(ax+dx*k,ay+dy*k)<reach+4;
   if(near&&((b.vy>0&&(b.up||b.y>TT.h/2+12))||(!b.vy&&G.srv===me&&tt.swung))){
+    if(!b.vy)tt.wait=0;
     /* met before the bounce: the ball taps the table first */
     if(b.vy&&!b.up){tt.tap={x:b.x,y:b.y,t:16};sfx('dart')}
     ttHit(me_,-1,b.vy?drift:Math.max(-8,Math.min(8,drift)),b.vy?tt.push:Math.min(6,tt.push));ttSend({k:'hit',h:tt.hits,b:{...b}})}
@@ -5979,13 +5998,6 @@ let told='';const r=render;render=function(){r.apply(this,arguments);
 })();
 </script>
 <style>
-/* action button sits at the bottom; the chat button floats over it */
-#game:is([data-g=t],[data-g=r]) #gfit{min-height:100%;display:flex;flex-direction:column}
-#game[data-g=t] #stop:not([hidden]),#game[data-g=r] #lights:not([hidden]){flex:1;display:flex;flex-direction:column;align-items:stretch}
-#game[data-g=t] #hit{margin-top:auto!important;flex:none}
-#game[data-g=r] #rhold{order:9;margin-top:auto!important;flex:none}
-</style>
-<style>
 #ppcard{min-height:180px!important}
 #pop.count.hold{background:var(--bg);z-index:60;font-size:6rem}
 body>#tgFab#tgFab{position:fixed!important;right:0!important;bottom:auto!important;top:var(--fy,58%)!important;width:18px!important;height:58px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border-radius:12px 0 0 12px!important;font-size:.7rem!important;opacity:.85;touch-action:none;z-index:8}
@@ -5994,23 +6006,16 @@ body>#tgFab.new{background:var(--acc2)!important;opacity:1}
 <script>
 /* nothing in any game (bots, sounds, clocks) runs until 3-2-1 is over */
 (()=>{
-let seen=null,holding=false;const inner=render;
+let seen=null;const inner=render;
 render=function(){
-  if(holding)return;
-  if(G&&!G.done&&!G.win&&G.m!==seen&&G.type!=='es'){
-    seen=G.m;holding=true;startCover();
-    const el=$('pop');el.classList.add('hold');
-    [3,2,1].forEach((n,i)=>setTimeout(()=>el.textContent=n,i*1000));
-    setTimeout(()=>{holding=false;el.classList.remove('hold','count');el.hidden=true;el.textContent='';if(G)render()},3000);
-    return;
-  }
+  if(G&&!G.done&&!G.win&&G.m!==seen&&G.type!=='es'){seen=G.m;startCover()}
   return inner.apply(this,arguments);
 };
 /* chat tab: tap to open, drag up or down to move it */
 const f=$('tgFab');let y0=null,moved=false;
 f.addEventListener('pointerdown',e=>{y0=e.clientY;moved=false;f.setPointerCapture(e.pointerId)});
 f.addEventListener('pointermove',e=>{if(y0==null||(!moved&&Math.abs(e.clientY-y0)<8))return;moved=true;
-  f.style.setProperty('--fy',Math.max(60,Math.min(innerHeight-70,e.clientY-29))+'px')});
+  f.style.setProperty('--fy',Math.max(60,Math.min(innerHeight-110,e.clientY-29))+'px')});
 f.addEventListener('pointerup',()=>y0=null);f.addEventListener('pointercancel',()=>y0=null);
 f.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();e.preventDefault();moved=false}},true);
 const open=f.onclick;f.onclick=e=>{if(!moved)open(e);moved=false};
@@ -6022,6 +6027,40 @@ html:has(#game.on){height:auto!important;min-height:0!important;overflow-x:hidde
 body:has(#game.on){height:calc(100lvh + 90px)!important;min-height:0!important;overflow:visible!important}
 body:has(#game.on) main{position:sticky!important;top:0;height:100dvh!important}
 #game.on #gstage,#game.on #gstage *{touch-action:none!important}
+</style>
+<style>
+/* layout fixes */
+#game:not([data-g=p]) #gstage{margin-top:58px!important}
+#game:not([data-g=p]):not(:has(#match:not([hidden]))) #gfit{box-sizing:border-box;padding:0 4px}
+#round.on,#rround.on,#qtop.on{max-width:none!important;width:100%;box-sizing:border-box;margin:4px 0 16px!important}
+#game #rhold,#game #hit{height:130px!important;min-height:130px!important;margin-top:20px!important}
+#game #role:not(.winner){white-space:normal;overflow:visible;text-overflow:clip;font-size:.85rem}
+#slcard{min-height:150px!important;padding:26px 14px 12px!important}
+#fmclue{min-height:80px!important;padding:18px 10px!important}
+#ppcard{min-height:130px!important}
+#pourg:not([hidden]){display:flex;flex-direction:column;gap:14px}
+#game #mole{margin:0 8px}
+#game #mole canvas{border-radius:18px!important}
+body>#tgFab#tgFab{height:96px!important;font-size:0!important;background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.45)!important;border-right:0!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px #0004!important}
+body>#tgFab#tgFab.new{background:var(--acc2)!important}
+</style>
+<style>
+#gate{position:fixed;inset:0;z-index:9999;overflow:hidden}
+body.gating #board.sheet button{visibility:hidden!important}
+#fmclap{height:16px!important}
+#fmclue{min-height:0!important;padding:12px 10px!important}
+#fmfull{padding-bottom:10px!important}
+#slcard{min-height:0!important;padding:22px 12px 20px!important}
+#slen{margin:4px 0 0!important;font-size:clamp(1.6rem,8vw,2.2rem)!important}
+#slhi{font-size:1.2rem!important}
+#slans{min-height:1.4em!important;margin-top:6px!important}
+#slcard small{margin-bottom:4px!important}
+#gate[hidden]{display:none}
+#game:is([data-g=fm],[data-g=sl]) #gstage{justify-content:flex-start!important}
+#game:is([data-g=fm],[data-g=sl]) #gfit{margin-top:0!important;margin-bottom:auto!important}
+#game:is([data-g=fm],[data-g=sl]) #board:empty{display:none!important}
+#game:has(#wg:not([hidden])) #wg{padding:10px 8px}
+#game:has(#wg:not([hidden])) #role{font-size:.85rem!important;white-space:normal!important}
 </style>
 </body>
 </html>
