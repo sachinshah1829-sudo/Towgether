@@ -3569,7 +3569,7 @@ new MutationObserver(()=>{
 #tgAsk.inv #tgYes{flex:2}
 #tgAsk.inv #askTime{display:block;height:4px;margin-top:10px;border-radius:2px;background:var(--acc2);transform-origin:left;animation:askrun 9s linear forwards}
 @keyframes askrun{to{transform:scaleX(0)}}
-#msg{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:8;width:max-content;max-width:calc(100% - 24px);min-height:0;margin:0;padding:9px 16px;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:24px;font-size:.9rem;touch-action:none;cursor:grab;box-shadow:0 6px 18px #0006}
+#msg{touch-action:none;position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:8;width:max-content;max-width:calc(100% - 24px);min-height:0;margin:0;padding:9px 16px;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:24px;font-size:.9rem;touch-action:none;cursor:grab;box-shadow:0 6px 18px #0006}
 #msg:empty,#msg.gone,body:has(#home.on) #msg.paired{display:none}
 #msg.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid var(--acc);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -5894,7 +5894,9 @@ const R=render;render=function(){
 #tgChat{z-index:40!important}
 body:has(#tgChat:not([hidden])) :is(#tgReact,#tgFab){visibility:hidden}
 #game #tgFab,.row>#tgFab{margin-left:auto!important}
-#msg{top:calc(62px + env(safe-area-inset-top,0px))!important;box-sizing:border-box;max-width:calc(100vw - 24px)!important;white-space:normal!important;pointer-events:none}
+#msg{top:calc(8px + env(safe-area-inset-top,0px))!important;box-sizing:border-box;min-height:44px!important;max-width:min(calc(100vw - 128px),360px)!important;white-space:normal!important;padding:4px 12px!important;font-size:.72rem!important;line-height:1.25;z-index:50!important;pointer-events:auto;user-select:none;-webkit-user-select:none}
+#tgLog>div{align-self:flex-end!important}
+#tgLog .rx{left:auto!important;right:8px}
 #game #role.winner:not(:empty){display:flex!important;visibility:visible!important;opacity:1!important;z-index:9}
 </style>
 <script>
