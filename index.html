@@ -1336,11 +1336,12 @@ const myPair=store.get('tg-code')||rand(8);store.set('tg-code',myPair);
 let mate=null,lobby=null,ask=null,askTimer=0,invTimer=0,wanted='';const said=new Set();
 try{mate=JSON.parse(store.get('tg-mate'))}catch(e){}
 const box=document.createElement('div');box.id='tgPair';box.className='panel';document.querySelector('#home .panel').before(box);
-function setMate(m){mate=m;store.set('tg-mate',JSON.stringify(m));drawPair()}
+const gone=new Set(JSON.parse(store.get('tg-gone')||'[]')),saveGone=()=>store.set('tg-gone',JSON.stringify([...gone]));
+function setMate(m){if(m){gone.delete(m.code);saveGone()}mate=m;store.set('tg-mate',JSON.stringify(m));drawPair()}
 function drawPair(){
   $('create').textContent=mate?mate.name:'Friend';
   if(mate){box.innerHTML='<div class="tgr"><span></span><button>Unpair</button></div><small>Pick a game, then tap Invite.</small>';
-    box.querySelector('span').textContent='Paired with '+mate.name;box.querySelector('button').onclick=()=>{clearInterval(invTimer);setMate(null)};return}
+    box.querySelector('span').textContent='Paired with '+mate.name;box.querySelector('button').onclick=()=>{clearInterval(invTimer);const c=mate.code;gone.add(c);saveGone();if(lobby?.open)tell(c,{t:'unpair'});setMate(null)};return}
   box.innerHTML='<div class="tgr"><span>Your pair code <b>'+myPair+'</b></span><button id="tgCopy">Copy</button></div><div class="tgr"><input id="tgIn" maxlength="8" placeholder="Partner’s code" aria-label="Partner’s pair code"><button class="pri" id="tgGo">Pair</button></div>';
   $('tgCopy').onclick=async()=>{await copy(myPair);say('Pair code copied.')};
   $('tgGo').onclick=()=>{const c=$('tgIn').value.toUpperCase().trim();
@@ -1358,6 +1359,7 @@ function closeAsk(){ask=null;clearTimeout(askTimer);$('tgAsk').hidden=true}
 function heard(d){
   if(!d||typeof d.from!=='string'||d.from.length!==8)return;
   const name=String(d.name||'Partner').slice(0,14),known=mate&&mate.code===d.from;
+  if(d.t==='unpair'){if(known){clearInterval(invTimer);setMate(null);say(name+' unpaired.')}return}
   if(d.t==='pair'&&known){tell(d.from,{t:'paired'});return}
   if(d.t==='pair'||(d.t==='invite'&&known&&NAMES[d.kind]&&/^[A-Z2-9]{5}$/.test(d.room))){
     if(d.t==='invite'&&(said.has(d.room)||code===d.room&&peer))return;
@@ -1384,6 +1386,7 @@ function openLobby(){
   if(typeof Peer==='undefined')return;
   const p=lobby=new Peer('towgether-'+myPair,NET);
   p.on('connection',c=>c.on('data',d=>{
+    if(d?.t==='ping'&&gone.has(d.from)&&mate?.code!==d.from)return c.send({t:'unpaired'});
     if(d?.t==='ping'||d?.t==='gone'){
       if(!mate||d.from!==mate.code)return;
       seenMate=d.t==='ping'?Date.now():0;checked=true;
@@ -1590,7 +1593,7 @@ $('tgFab').onclick=()=>openChat($('tgChat').hidden);$('tgToast').onclick=()=>ope
 $('tgClose').onclick=$('tgShade').onclick=()=>openChat(false);
 $('tgForm').onsubmit=e=>{e.preventDefault();const t=$('tgText').value.trim();if(t){post(t,0,replyTo);$('tgText').value='';setReply('')}};
 const bar=document.createElement('div');bar.id='tgReact';bar.hidden=true;$('exit').parentNode.before(bar);
-const SETS={win:['😎','🥳','😜','👑','💃'],lose:['😭','😤','🫡','👏','🔁'],tie:['🤝','😅','🔥','👀','🔁']};
+const SETS={win:['😎','🥳','😜','👑','💃','🔥'],lose:['😭','😤','🫡','👏','🔁','😅'],tie:['🤝','😅','🔥','👀','🔁','👏']};
 let shownSet='';
 function refresh(){
   const on=online();$('tgFab').hidden=!on;if(!on)openChat(false);
@@ -1636,7 +1639,7 @@ function ping(){
   if(beat){checked=true;beat.close()}
   const c=beat=lobby.connect('towgether-'+mate.code,{serialization:'json',reliable:true});beatAt=Date.now();
   c.on('open',()=>c.send({t:'ping',from:myPair,name:myName()}));
-  c.on('data',d=>{if(beat===c&&d?.t==='pong'){seenMate=Date.now();checked=true;rename(d.name)}});
+  c.on('data',d=>{if(beat===c&&d?.t==='unpaired'&&mate){setMate(null);return say('Your partner unpaired.')}if(beat===c&&d?.t==='pong'){seenMate=Date.now();checked=true;rename(d.name)}});
 }
 function presence(){
   const who=mate&&box.querySelector('span');
@@ -5895,8 +5898,6 @@ const R=render;render=function(){
 body:has(#tgChat:not([hidden])) :is(#tgReact,#tgFab){visibility:hidden}
 #game #tgFab,.row>#tgFab{margin-left:auto!important}
 #msg{top:calc(8px + env(safe-area-inset-top,0px))!important;box-sizing:border-box;min-height:44px!important;max-width:min(calc(100vw - 128px),360px)!important;white-space:normal!important;padding:4px 12px!important;font-size:.72rem!important;line-height:1.25;z-index:50!important;pointer-events:auto;user-select:none;-webkit-user-select:none}
-#tgLog>div{align-self:flex-end!important}
-#tgLog .rx{left:auto!important;right:8px}
 #game #role.winner:not(:empty){display:flex!important;visibility:visible!important;opacity:1!important;z-index:9}
 </style>
 <script>
@@ -5918,6 +5919,36 @@ const draw=render;render=function(...a){
 };
 /* partner's ping proves they are online: turn the dot green at once */
 const h=heard;heard=function(d){if(d?.t==='ping'&&mate&&d.from===mate.code){seenMate=Date.now();presence()}return h.apply(this,arguments)};
+})();
+</script>
+<style>
+#game #tgDock{gap:4px}
+#game #tgDock #tgReact{gap:4px}
+#game #tgDock #tgReact button{flex:1 1 0!important;width:auto;min-width:0;max-width:60px;font-size:clamp(1.6rem,7.6vw,2.1rem);line-height:1}
+#msg:not(:empty):not(.gone):not(body:has(#home.on) .paired){display:flex!important;align-items:center;justify-content:center;text-align:center;height:max-content!important;bottom:auto!important;font-size:1rem!important;line-height:1.35!important;padding:10px 18px!important}
+#msg.busy::before{flex:none}
+#tgRx{z-index:45}.tgHeart,.tgFly{z-index:46}
+#rtable{margin-top:10px!important;font-size:.85rem}
+#rtable th,#rtable td{padding:2px 4px!important;line-height:1.35}
+#rtable tfoot th,#rtable tfoot td,#rtable tfoot td.champ{font-size:1rem}
+</style>
+<script>
+/* Play again starts only when the friend is there to start too */
+(()=>{
+let waiting=0;
+const w=wire;wire=function(c){w(c);c.on('data',d=>{
+  if(d?.here&&c.open&&$('game').classList.contains('on')&&!document.hidden)c.send({hereOk:d.here});
+  if(d?.hereOk&&d.hereOk===waiting){clearTimeout(timer);waiting=0;if(G&&G.m===round)again.call($('again'))}
+})};
+const again=$('again').onclick;let timer=0,round=0;
+const away=()=>{waiting=0;say(oppName+' isn’t available right now.')};
+$('again').onclick=function(e){
+  if(bot)return again.call(this,e);
+  if(waiting)return;
+  if(!conn?.open)return away();
+  waiting=Date.now();round=G.m;say('Checking if '+oppName+' is there…');
+  conn.send({here:waiting});timer=setTimeout(away,2500);
+};
 })();
 </script>
 </body>
