@@ -281,9 +281,9 @@ First to fill the grid wins.</p>
 <section id="room">
  <h2>Your room code</h2>
  <div id="code"></div>
- <div class="row"><button id="copy">Copy code</button><button class="pri" id="share">Share invite</button></div>
- <p id="wait">Waiting for your friend. You can switch apps to send the code; come back to this tab and the room is still yours.</p>
+ <div class="row"><button id="copy" aria-label="Copy code" title="Copy code">📋</button><button class="pri" id="share">Share invite</button></div>
  <div class="row"><button class="leave">Close room</button></div>
+ <p id="wait">Waiting for your friend. You can switch apps to send the code; come back to this tab and the room is still yours.</p>
 </section>
 
 <section id="game">
@@ -412,12 +412,13 @@ function popup(list,ms){
   pops.push(setTimeout(()=>$('pop').hidden=true,list.length*ms));
 }
 const countdown=()=>{};
-const startCover=()=>{unpop();gateEnd=natNow()+3000;perfEnd=natPerf()+3000;const run=gateEnd;
+const startCover=(extra=0)=>{unpop();const join=$('joinWait');if(join)join.hidden=true;gateEnd=natNow()+3000+extra;perfEnd=natPerf()+3000+extra;let run=gateEnd;
   let el=$('gate');if(!el){el=document.createElement('div');el.id='gate';document.body.append(el)}
   el.hidden=false;el.innerHTML='<div class="veil"></div>';document.body.classList.add('gating');
   const v=el.firstChild,buzz=(n,ms)=>{try{sfx(n,1);navigator.vibrate?.(ms)}catch(e){}};
-  [[200,'calc(66% + 20vh)'],[1200,'calc(33% + 20vh)'],[2400,'0%']].forEach(([t,h],k)=>natTimeout(()=>{if(run!==gateEnd)return;v.style.height=h;buzz(k<2?'beep':'go',k<2?40:120)},t));
-  natTimeout(()=>{if(run===gateEnd){el.hidden=true;el.textContent='';document.body.classList.remove('gating')}},3000)};
+  [[200,'calc(66% + 20vh)'],[1200,'calc(33% + 20vh)'],[2400,'0%']].forEach(([t,h],k)=>natTimeout(()=>{if(run!==gateEnd)return;v.style.height=h;buzz(k<2?'beep':'go',k<2?40:120)},t+extra));
+  natTimeout(()=>{if(run===gateEnd){el.hidden=true;el.textContent='';document.body.classList.remove('gating')}},3000+extra)};
+const holdCover=extra=>startCover(extra);
 function markWinner(){
   if(!G||G.type==='po')return;
   const o=other(),diff=G.type==='p'?G.res[me]-G.res[o]:G.type==='m'||G.type==='pza'?wins(me)-wins(o):G.type==='h'||G.type==='d'?total(me)-total(o):
@@ -1215,7 +1216,7 @@ function steer(e){
 pcan.onpointerdown=e=>{e.preventDefault();pcan.setPointerCapture(e.pointerId);steer(e)};
 pcan.onpointermove=e=>{if(e.buttons)steer(e)};
 function renderPaint(){
-  if(pm!==G.m){pm=G.m;unpop();stopPaint();stopBot();newPaint();praf=requestAnimationFrame(paintLoop)}
+  if(pm!==G.m){pm=G.m;unpop();stopPaint();stopBot();newPaint();drawPaint();praf=requestAnimationFrame(paintLoop)}
   const done=G.res[me]!=null,o=other();
   $('again').hidden=!done;paintHud();
   if(done){
@@ -4768,11 +4769,11 @@ const ttRender=render;render=function(){
   if(tt.n!==G.n){
     const scored=G.f[me]>tt.score[me],lost=G.f[other()]>tt.score[other()];
     if((scored||lost)&&!G.win){sfx(scored?'point':'bad');buzz(scored?[40,50,80]:[120])}
-    tt.n=G.n;tt.score={...G.f};if(G.n&&tt.ball){tt.serveIn=40;tt.dead=true}else{ttServe();tt.pause=30}tt.wait=75;
+    tt.n=G.n;tt.score={...G.f};if(G.n&&tt.ball){tt.serveIn=40;tt.dead=true}else{ttServe();tt.pause=G.n?30:0}tt.wait=G.n?75:8;
   }
   [me,other()].forEach((p,i)=>{const e=$('tts').children[i];if(e.textContent!==''&&+e.textContent<G.f[p])e.animate([{scale:1},{scale:2,offset:.35},{scale:1}],{duration:420,easing:'ease-out'});e.textContent=G.f[p];e.setAttribute('aria-label',(i?oppName:'You')+' '+G.f[p])});
   const over=!!G.win;
-  $('ttg').classList.toggle('full',!over);
+  $('ttg').classList.toggle('full',!over);ttPaint();
   $('role').hidden=!over;$('role').classList.toggle('winner',over);
   $('role').textContent=over?(G.win===me?'You win!':oppName+' wins'):'';
   $('again').hidden=!over;
@@ -5769,8 +5770,8 @@ body:has(#game.on:is([data-g=k],[data-g=tug])) main{padding-left:0!important;pad
 <script>
 (()=>{
 /* boxes that take up whatever height is left; several in one game share it (rows = how many sit on top of each other) */
-const grow={po:['#poq'],f:['#board.sheet'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
-  cc:['#ccr ol'],nd:['#ndl'],sl:['#slcard'],fm:['#fmcard'],pour:['#pstage'],dt:['#dtpad button',2],pza:['#pizg'],tt:['#game #ttg:not(.full) #ttc']};
+const grow={f:['#board.sheet'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
+  cc:['#ccr ol'],nd:['#ndl'],pour:['#pstage'],dt:['#dtpad button',2],pza:['#pizg'],tt:['#game #ttg:not(.full) #ttc']};
 let changed=[],last='';
 const undo=()=>{changed.forEach(el=>['height','min-height','max-height'].forEach(p=>el.style.removeProperty(p)));changed=[]};
 function fill(){
@@ -5792,6 +5793,7 @@ function fill(){
     if(!changed.includes(el))changed.push(el);
   });
 }
+window.fitGame=fill;
 new ResizeObserver(()=>requestAnimationFrame(fill)).observe($('gfit'));
 const fr=render;render=function(){fr.apply(this,arguments);fill()};
 setInterval(()=>{fill();const w=$('wrs'),b=w&&w.getBoundingClientRect();if(b&&b.height)w.style.setProperty('--sq',b.width/b.height)},300);
@@ -5931,7 +5933,7 @@ const w=wire;wire=function(c){w(c);
 };
 const m=merge;merge=function(...a){const r=m.apply(this,a);if(G)known=G.m;return r};
 const draw=render;render=function(...a){
-  if(G&&G.m!==known){known=G.m;if(conn?.open&&lag){setTimeout(()=>render(...a),Math.min(lag,800));return}}
+  if(G&&G.m!==known){known=G.m;window.netLag=conn?.open?Math.min(lag,800):0}
   $('role').hidden=false;return draw.apply(this,a);
 };
 /* partner's ping proves they are online: turn the dot green at once */
@@ -5988,7 +5990,7 @@ main,body:has(#game.on) main{padding-bottom:8px!important}
 <style>#postat{min-height:1.5em;font-weight:700;color:var(--acc2)}#game #poq{margin-bottom:8px}</style>
 <script>
 (()=>{
-$('pob').insertAdjacentHTML('beforebegin','<div id="postat" role="status"></div>');
+$('pob').insertAdjacentHTML('afterend','<div id="postat" role="status"></div>');
 let told='';const r=render;render=function(){r.apply(this,arguments);
   const t=$('postat');if(!G||G.type!=='po'){t.textContent='';return}
   const o=other(),in_=!G.win&&G.stage!=='done'&&!!G.a[o];
@@ -6000,7 +6002,7 @@ let told='';const r=render;render=function(){r.apply(this,arguments);
 <style>
 #ppcard{min-height:180px!important}
 #pop.count.hold{background:var(--bg);z-index:60;font-size:6rem}
-body>#tgFab#tgFab{position:fixed!important;right:0!important;bottom:auto!important;top:var(--fy,58%)!important;width:18px!important;height:58px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border-radius:12px 0 0 12px!important;font-size:.7rem!important;opacity:.85;touch-action:none;z-index:8}
+body>#tgFab#tgFab{position:fixed!important;right:0!important;bottom:auto!important;top:clamp(60px,calc(var(--fy,.58)*100svh),calc(100svh - 110px))!important;width:18px!important;height:58px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border-radius:12px 0 0 12px!important;font-size:.7rem!important;opacity:.85;touch-action:none;z-index:8}
 body>#tgFab.new{background:var(--acc2)!important;opacity:1}
 </style>
 <script>
@@ -6008,15 +6010,24 @@ body>#tgFab.new{background:var(--acc2)!important;opacity:1}
 (()=>{
 let seen=null;const inner=render;
 render=function(){
-  if(G&&!G.done&&!G.win&&G.m!==seen&&G.type!=='es'){seen=G.m;startCover()}
-  return inner.apply(this,arguments);
+  const fresh=G&&!G.done&&!G.win&&G.m!==seen&&G.type!=='es';
+  if(fresh){seen=G.m;window.netLag=0;startCover()}
+  const out=inner.apply(this,arguments);
+  if(fresh){refresh();
+    [0,60,250,700,1500].forEach(t=>natTimeout(()=>{fitGame();if(G&&G.type==='tt'&&tt)ttPaint()},t));
+    /* the friend with the shorter delay waits, so both start together */
+    const extra=window.netLag||0;if(extra)holdCover(extra)}
+  return out;
 };
 /* chat tab: tap to open, drag up or down to move it */
-const f=$('tgFab');let y0=null,moved=false;
-f.addEventListener('pointerdown',e=>{y0=e.clientY;moved=false;f.setPointerCapture(e.pointerId)});
+const f=$('tgFab');let y0=null,moved=false,off=0;
+const ruler=document.createElement('div');ruler.style.cssText='position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none';document.body.append(ruler);
+const saved=parseFloat(store.get('sa-fy'));if(saved>=0&&saved<=1)f.style.setProperty('--fy',saved);
+f.addEventListener('pointerdown',e=>{y0=e.clientY;off=e.clientY-f.getBoundingClientRect().top;moved=false;f.setPointerCapture(e.pointerId)});
 f.addEventListener('pointermove',e=>{if(y0==null||(!moved&&Math.abs(e.clientY-y0)<8))return;moved=true;
-  f.style.setProperty('--fy',Math.max(60,Math.min(innerHeight-110,e.clientY-29))+'px')});
-f.addEventListener('pointerup',()=>y0=null);f.addEventListener('pointercancel',()=>y0=null);
+  const h=ruler.offsetHeight||innerHeight;f.style.setProperty('--fy',(Math.max(60,Math.min(h-110,e.clientY-off))/h).toFixed(4))});
+const drop=()=>{y0=null;if(moved)store.set('sa-fy',f.style.getPropertyValue('--fy'))};
+f.addEventListener('pointerup',drop);f.addEventListener('pointercancel',drop);
 f.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();e.preventDefault();moved=false}},true);
 const open=f.onclick;f.onclick=e=>{if(!moved)open(e);moved=false};
 })();
@@ -6061,6 +6072,55 @@ body.gating #board.sheet button{visibility:hidden!important}
 #game:is([data-g=fm],[data-g=sl]) #board:empty{display:none!important}
 #game:has(#wg:not([hidden])) #wg{padding:10px 8px}
 #game:has(#wg:not([hidden])) #role{font-size:.85rem!important;white-space:normal!important}
+</style>
+<style>
+#room .row:has(>#share){flex-direction:row!important;align-items:stretch;gap:8px}
+#room #share{order:0;flex:1;width:auto;min-width:0}
+#room #copy{order:1;flex:0 0 58px;width:58px;min-width:0;padding:0;font-size:1.5rem;border:2px solid var(--line);border-radius:14px}
+#game #pob{gap:24px;padding-left:4px;padding-right:4px}
+#game #role.winner{height:44px;min-height:44px;white-space:nowrap;overflow:hidden;line-height:1.2;padding:0 6px!important}
+/* filmy games: a small box with the clue in its middle */
+#game #slcard,#game #fmcard{height:auto!important;min-height:210px!important;max-height:none!important;display:flex;flex-direction:column;justify-content:center;align-items:stretch;text-align:center}
+#game #fmclue{flex:1;align-content:center;align-items:center}
+#game #fmfull:empty{display:none}
+</style>
+<script>
+(()=>{const r=$('role');
+const fit=()=>natTimeout(()=>{
+  r.style.removeProperty('font-size');
+  if(!r.classList.contains('winner')||!r.clientWidth)return;
+  let n=28;do r.style.setProperty('font-size',n+'px','important');while(r.scrollWidth>r.clientWidth&&--n>11);
+},0);
+new MutationObserver(fit).observe(r,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class','hidden']});
+addEventListener('resize',fit);
+})();
+</script>
+<style>
+#game #poq{min-height:130px!important;height:auto!important;max-height:none!important;margin:16px 0 20px!important;padding:20px 18px!important;font-size:1.25rem;display:grid;place-content:center;justify-items:center;text-align:center}
+#game #pob{grid-template-columns:minmax(0,1fr);gap:14px;padding:0 2px}
+#game #pob button{--c:#e0679f;display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto auto auto;place-content:center stretch;column-gap:14px;row-gap:0;min-height:84px!important;height:auto!important;padding:12px 16px;text-align:left;font-size:1.1rem;line-height:1.3;color:var(--ivory);background:color-mix(in srgb,var(--c) 16%,var(--panel))!important;border:2px solid var(--c)!important;border-radius:18px;box-shadow:none!important}
+#game #pob button[data-v=I]{--c:#2bb3a3;background:color-mix(in srgb,var(--c) 16%,var(--panel))!important;box-shadow:none!important}
+#game #pob button i{grid-column:1;grid-row:1/4;align-self:center;width:52px;height:52px;border-radius:50%;display:grid;place-content:center;font-size:1.6rem;background:color-mix(in srgb,var(--c) 35%,transparent)}
+#game #pob button small{grid-column:2;opacity:.75;font-size:.8rem}
+#game #pob button::after{grid-column:2;justify-self:start;min-height:0;max-width:100%}
+#game #pob button:active{transform:scale(.98)}
+#game #pob button.on,#game #pob button.picked{background:color-mix(in srgb,var(--c) 45%,var(--panel))!important}
+</style>
+<style>
+/* permission: equal gaps, room for the Same/Different badge, two plain buttons */
+#game #pog{gap:0}
+#game #podots{margin:14px 0 0!important}
+#game #poq{margin:24px 0!important;min-height:180px!important;padding:56px 16px!important}
+#game #pob{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0;padding:0 2px}
+#game #pob button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:72px!important;padding:10px 8px;text-align:center;font-size:1.05rem;color:#fff;background:#a5386d!important;border:0!important;border-radius:999px}
+#game #pob button[data-v=I]{background:#0f766e!important}
+#game #pob button i,#game #pob button small{display:none}
+#game #pob button::after{min-height:0;font-size:.7rem;max-width:100%}
+#game #pob button::after:empty{display:none}
+#game #pob button[data-who=""]::after{display:none}
+#game #pob button.on,#game #pob button.picked{background:#a5386d!important;outline:3px solid #ffc247;outline-offset:2px}
+#game #pob button[data-v=I].on,#game #pob button[data-v=I].picked{background:#0f766e!important}
+#game #postat{margin-top:12px}
 </style>
 </body>
 </html>
