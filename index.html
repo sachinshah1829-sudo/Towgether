@@ -306,7 +306,9 @@ const say=t=>$('msg').textContent=t;
 const toTop=()=>{scrollTo({top:0,behavior:'instant'});document.querySelector('main').scrollTop=0};
 history.scrollRestoration='manual';
 /* a newly opened screen starts at the top; re-showing the same one keeps your place */
-let homeY=0;
+let homeY=0;try{homeY=+sessionStorage.getItem('sa-homey')||0}catch(e){}
+addEventListener('load',()=>requestAnimationFrame(()=>{if(document.querySelector('#home.on'))scrollTo(0,homeY)}));
+addEventListener('pagehide',()=>{try{sessionStorage.setItem('sa-homey',document.querySelector('#home.on')?scrollY:homeY)}catch(e){}});
 const show=id=>{const on=document.querySelector('section.on')?.id,moved=on!==id;if(moved&&on==='home')homeY=scrollY;document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));if(moved){toTop();if(id==='home')scrollTo({top:homeY,behavior:'instant'})}};
 const myName=()=>$('name').value.trim()||'Player';
 
@@ -394,7 +396,7 @@ const countdown=()=>{unpop();const el=$('pop');el.hidden=false;el.classList.add(
   [[200,'calc(66% + 20vh)'],[1200,'calc(33% + 20vh)'],[2400,'0%']].forEach(([t,h],k)=>pops.push(setTimeout(()=>{v.style.height=h;buzz(k<2?'beep':'go',k<2?40:120)},t)));
   pops.push(setTimeout(()=>{el.hidden=true;el.textContent=''},3000))};
 function markWinner(){
-  if(!G)return;
+  if(!G||G.type==='po')return;
   const o=other(),diff=G.type==='p'?G.res[me]-G.res[o]:G.type==='m'||G.type==='pza'?wins(me)-wins(o):G.type==='h'||G.type==='d'?total(me)-total(o):
     G.type==='r'?points(me)-points(o):
     G.type==='q'?right(me)-right(o):
@@ -3592,7 +3594,7 @@ body:has(#msg.inviting:not(.gone)) #wait{display:none}
 <script>
 /* ---------- picture invite ---------- */
 (()=>{
-const EMO={f:'🔍',t:'⏱️',c:'🔴',h:'🔨',z:'🤐',r:'🏁',q:'🔷',d:'🎯',m:'👀',p:'🎨',w:'🪓',k:'🐹',v:'🎙️',ws:'🔤',dt:'🚫',es:'👁️',pz:'🍬',pp:'🧩',gr:'👂',x21:'🃏',len:'📏',wg:'🕵️'};
+const EMO={f:'🔍',t:'⏱️',c:'🔴',h:'🔨',z:'🤐',r:'🏁',q:'🔷',d:'🎯',m:'👀',p:'🎨',w:'🪓',k:'🐹',v:'🎙️',ws:'🔤',dt:'🚫',es:'👁️',pz:'🍬',pp:'🧩',gr:'👂',x21:'🃏',po:'🛑',len:'📏',wg:'🕵️'};
 const card_=document.createElement('canvas');card_.id='invCard';card_.width=card_.height=1080;card_.setAttribute('role','img');$('code').after(card_);
 let file=null;
 /* the artwork from the game's own home screen tile, loaded ahead of time */
@@ -5566,7 +5568,7 @@ function fit(){
 const later=()=>requestAnimationFrame(fit);
 const ro=new ResizeObserver(later);
 [stage,inner,$('setup'),$('room')].forEach(el=>ro.observe(el));
-const mo=new MutationObserver(()=>{scrollTo(0,0);later()});
+const mo=new MutationObserver(()=>{if(!$('home').classList.contains('on'))scrollTo(0,0);later()});
 [game,$('setup'),$('room')].forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class','data-g']}));
 addEventListener('resize',later);
 })();
@@ -5745,7 +5747,7 @@ body:has(#game.on:is([data-g=k],[data-g=tug])) main{padding-left:0!important;pad
 <script>
 (()=>{
 /* boxes that take up whatever height is left; several in one game share it (rows = how many sit on top of each other) */
-const grow={f:['#board'],t:['#hit'],r:['#rtable'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
+const grow={po:['#poq'],f:['#board.sheet'],t:['#hit'],r:['#rtable'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
   cc:['#ccr ol'],nd:['#ndl'],sl:['#slcard'],fm:['#fmcard'],pour:['#pstage'],dt:['#dtpad button',2],pp:['#ppcard'],pza:['#pizg'],tt:['#game #ttg:not(.full) #ttc']};
 let changed=[],last='';
 const undo=()=>{changed.forEach(el=>['height','min-height','max-height'].forEach(p=>el.style.removeProperty(p)));changed=[]};
@@ -5768,6 +5770,8 @@ function fill(){
     if(!changed.includes(el))changed.push(el);
   });
 }
+new ResizeObserver(()=>requestAnimationFrame(fill)).observe($('gfit'));
+const fr=render;render=function(){fr.apply(this,arguments);fill()};
 setInterval(()=>{fill();const w=$('wrs'),b=w&&w.getBoundingClientRect();if(b&&b.height)w.style.setProperty('--sq',b.width/b.height)},300);
 })();
 </script>
@@ -5776,8 +5780,8 @@ setInterval(()=>{fill();const w=$('wrs'),b=w&&w.getBoundingClientRect();if(b&&b.
 #ttg.full #ttx{display:none!important}
 #game[data-g=tt]:has(#ttg.full) :is(#exit,#tgS){z-index:7}
 /* race start: smaller button, roomier table */
-#game #rhold{min-height:96px;height:96px}
-#game #rtable{font-size:1.2rem}
+#game #rhold{min-height:140px;height:140px;font-size:1.7rem}
+#game #rtable{font-size:1.15rem}
 /* biggest shape: two answers per row */
 #game #qpick{grid-template-columns:1fr 1fr}
 /* wall race: edge to edge and taller */
@@ -5786,5 +5790,104 @@ body:has(#game.on[data-g=wr]) main{padding-left:2px!important;padding-right:2px!
 #wrs .dot{transform-box:fill-box;transform-origin:center;transform:scaleY(var(--sq,1))}
 </style>
 <style>#x21l b{display:inline-block;font-size:2rem;color:#ffd166;margin-bottom:6px}</style>
+<style>
+#board.fill{gap:5px;align-content:start;grid-auto-rows:max-content;height:max-content;min-height:0}#board.fill button{margin:0;width:100%;height:auto}
+#findn{text-align:center;font-weight:700;font-size:1.3rem;margin:14px 0 8px}#findn b{background:var(--acc);color:#fff;border-radius:8px;padding:2px 14px}
+#game:has(#race:not([hidden]) #findn:not([hidden])) #role:not(.winner){display:none}
+#pog{display:grid;gap:10px;padding:0 6px 7px;text-align:center}#pog[hidden],#pob[hidden]{display:none}
+#posc{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:stretch}
+#posc div{display:grid;justify-items:center;align-content:center;gap:4px;background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:8px}
+#posc u{width:36px;height:36px;border-radius:50%;background:#a5386d;color:#fff;display:grid;place-content:center;text-decoration:none;font-weight:800}
+#posc div:last-child u{background:#0f766e}#posc span{font-size:.8rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#posc .same{padding:6px 16px;gap:0}#posc b{font-size:2.1rem;line-height:1.1;color:#ffc247}#posc b.up{animation:poup .6s cubic-bezier(.3,1.8,.5,1)}
+#podots{display:flex;gap:4px}#podots i{flex:1;height:5px;border-radius:9px;background:var(--line)}#podots .past{background:#a5386d}#podots .now{background:#ffc247}
+#poq{margin:10px 0;position:relative;overflow:hidden;background:var(--panel);border:2px solid var(--line);border-radius:24px;padding:24px 18px;font-size:1.35rem;font-weight:700;line-height:1.45;min-height:190px;display:grid;place-content:center;animation:poin .35s ease-out}
+#poq.yes{border-color:#22a55b;animation:poup .5s}#poq.no{border-color:#e5484d;animation:pono .45s}
+#pofx{position:absolute;inset:0;pointer-events:none;font-style:normal}#pofx b{position:absolute;top:12px;left:50%;translate:-50%;white-space:nowrap;padding:3px 14px;border-radius:99px;font-size:1rem;color:#fff;background:#15803d;animation:poup .5s}
+.no #pofx b{background:#c62828}#pofx s{position:absolute;bottom:-30px;text-decoration:none;opacity:0;animation:pofloat 1.8s ease-out}.no #pofx s{bottom:auto;top:40px;animation-name:pofall}
+@keyframes poin{from{opacity:0;transform:translateY(10px)}}@keyframes poup{40%{transform:scale(1.06)}}@keyframes pono{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+@keyframes pofloat{15%{opacity:1}to{transform:translateY(-190px);opacity:0}}@keyframes pofall{15%{opacity:1}to{transform:translateY(150px) rotate(20deg);opacity:0}}
+#pob svg{width:40px;height:40px;justify-self:center}#pob button::after{content:attr(data-who);min-height:1.3em;font-size:.75rem;color:#ffc247;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw;justify-self:center}
+#pob{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}#game #pob button{white-space:normal;min-width:0;min-height:120px;border:0;border-radius:22px;font-weight:800;font-size:1.05rem;color:#fff;background:#a5386d!important;box-shadow:0 5px 0 #6e1f47;display:grid;place-content:center;gap:2px}
+#game #pob button[data-v=I]{background:#0f766e!important;box-shadow:0 5px 0 #084a45}#pob i{font-style:normal;font-size:2rem}#pob small{font-weight:400;font-size:.75rem}
+#game #pob button:active{transform:translateY(4px);box-shadow:none}#game #pob button.on,#game #pob button.picked{outline:3px solid #ffc247;outline-offset:2px}#game #pob button:disabled{opacity:.35}#game #pob button.picked:disabled{opacity:1}
+@media(prefers-reduced-motion:reduce){#pog *{animation:none!important}}
+</style>
+<script>
+(()=>{
+const A=`buy a new phone|quit my job|go on a friends trip to Goa|order biryani at midnight|use your towel|sleep on your side of the bed|get a tattoo of your name|adopt a street puppy|book a surprise holiday|spend all day gaming|steal the last gulab jamun|shave my head|invite my friends over|buy a new car|take your hoodie|post your sleepy photo|check your phone|change our AC temperature|skip your cousin's wedding|wear shorts to a family lunch|tell my mom about us|eat pani puri without you|finish our series alone|take a solo trip|buy a gold chain|colour my hair red|join a 6 a.m. gym|lend money to a friend|invest our savings in crypto|buy an expensive saree or sherwani|keep a pet fish|start a YouTube channel|dance in your family's baraat|cook dinner for your parents|call you by a silly nickname in public|hold your hand in front of elders|follow my ex on Instagram|go to a late night movie with friends|sell our old scooter|redo the whole bedroom|order from Zomato for the third time today|take your charger|use your expensive face wash|eat your leftover pizza|sing loudly in the car|grow a long beard or cut my hair short|move to another city|learn salsa with a partner|go live on Instagram with you|buy 10 more plants|skip the gym for a week|take a 3 hour nap|play the music I like all drive|wear your favourite jacket|reply to your boss from your phone|plan our weekend without asking|invite your parents for a month|buy a PlayStation|drink chai for the fifth time|bargain loudly at Sarojini or Law Garden|correct your English in front of friends|tell your friends your childhood nickname|go to a concert alone|spend my bonus on sneakers|keep the fan on full speed|talk to my bestie for two hours|buy matching outfits for us|do your makeup or style your hair|read your old school diary|share our Netflix password with my sibling|take 50 photos before we eat|turn off your alarm|bring home street food for only me|sign us up for a marathon|fast for you for a whole day|wake you up to see the sunrise|book a couple spa|cancel our plan to watch cricket|borrow your car or scooty|gift your mom something without you|buy an air fryer|send our photo to the family group|take the window seat every time|keep my friend's secret from you|name our future dog|rearrange your cupboard|try cooking a new dish on guests|join a family trip with your relatives|go on a silent retreat|buy a lottery ticket|work all weekend|wear your perfume|eat non stop at a buffet and then complain|put a romantic status about you|order dessert before dinner|take dance classes for sangeet|pay the whole bill for my friends|sleep without replying goodnight|tickle you till you give up|kiss you right now`.split('|');
+const W=['on a Sunday morning','during an India–Pakistan match','on our anniversary','on salary day','in the middle of wedding season','while your parents are staying over','during Diwali cleaning','the night before your big day','on your birthday','right after we have had a fight'];
+/* 100 x 10 = 1000, no repeats until all are used */
+const Q=k=>'If I want to '+A[k*37%100]+' '+W[(k*37%100+(k/100|0))%10]+'?';
+const L={P:'🙏 Ask permission',I:'📢 Just inform'};
+NAMES.po='Permission or Inform';
+$('pickDt').insertAdjacentHTML('beforebegin','<button class="card" id="pickPo"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="#8a2d5c"/><circle cx="60" cy="100" r="62" fill="#a5386d"/><path transform="translate(0,-10)" d="M14 18h48a9 9 0 019 9v17a9 9 0 01-9 9H34L20 64l3-11h-9a9 9 0 01-9-9V27a9 9 0 019-9z" fill="#fff"/><path transform="translate(0,-10)" d="M61 40h45a9 9 0 019 9v16a9 9 0 01-9 9h-5l3 11-15-11H61a9 9 0 01-9-9V49a9 9 0 019-9z" fill="#ffc247" stroke="#8a2d5c" stroke-width="3"/><text x="38" y="35" font-size="27" font-weight="800" text-anchor="middle" fill="#8a2d5c">?</text><text x="83" y="56" font-size="22" text-anchor="middle">💍</text></svg><b>Permission or Inform</b></button>');
+$('board').insertAdjacentHTML('beforebegin','<div id="pog" hidden><div id="posc"></div><div id="podots"></div><div id="poq" aria-live="polite"><span></span><i id="pofx" aria-hidden="true"></i></div><div id="pob"><button data-v="P"><i>🙏</i>Ask permission<small>“Can I, please?”</small></button><button data-v="I"><i>📢</i>Just inform<small>“FYI, I’m doing it”</small></button></div></div>');
+$('race').insertAdjacentHTML('beforeend','<div id="findn" hidden></div>');
+const deal=()=>({a:{h:null,g:null},stage:'play'});
+const N=newGame;newGame=function(cfg,type=kind){
+  if(type==='po'&&!cfg)cfg={rounds:10,max:50,size:6};
+  N(cfg,type);
+  if(type==='po'){const s=+store.get('sa-pok')||0;store.set('sa-pok',(s+cfg.rounds)%1000);Object.assign(G,{i:0,s},deal())}
+};
+const M=merge;merge=function(n){
+  if(G&&G.type==='po'&&n.m===G.m){if(n.n>G.n)Object.assign(G,{n:n.n,i:n.i,s:n.s,a:n.a,stage:n.stage,f:n.f,win:n.win});return}
+  M(n);
+};
+const push=c=>{Object.assign(G,c);G.n++;send();render()};
+function answer(p,v){
+  if(!G||G.type!=='po'||G.stage!=='play'||G.a[p])return;
+  const a={...G.a,[p]:v};if(bot)a.g=Math.random()<.5?'P':'I';
+  if(!a.h||!a.g)return push({a});
+  const f={...G.f};if(a.h===a.g)f.h++;
+  push({a,f,stage:'done'});
+  const m=G.m,i=G.i;
+  setTimeout(()=>{if(!G||G.m!==m||G.i!==i||G.win)return;
+    if(i+1>=G.cfg.rounds)push({win:'d'});else push({i:i+1,...deal()})},3500);
+}
+const W2=wire;wire=function(c){W2(c);c.on('data',d=>{if(conn===c&&me==='h'&&d.po&&G&&d.po.m===G.m&&d.po.i===G.i)answer('g',d.po.v)})};
+$('pob').onclick=e=>{
+  const b=e.target.closest('button');if(!b||!G||G.stage!=='play'||G.a[me])return;
+  sfx('drop');
+  if(bot||me==='h')answer(me,b.dataset.v);
+  else{G.a={...G.a,[me]:b.dataset.v};send({po:{m:G.m,i:G.i,v:b.dataset.v}});render()}
+};
+const C=choose;choose=function(k){C(k);if(k==='po')$('about').textContent='One reads “If I want to…?”. The other picks: ask permission, or just inform.\nYou both pick in secret. No points, just count how often you agree.\n10 questions, both answer each one.'};
+ART.po=['pickPo','#8a2d5c'];$('pickPo').style.setProperty('--c',ART.po[1]);
+$('pickPo').onclick=()=>{if(needName()){reset();choose('po');say('');show('setup')}};
+if(kind==='po'){choose('po');paintHero(kind)}
+let shown='',asked='';
+const R=render;render=function(){
+  const po=G&&G.type==='po';$('pog').hidden=!po;
+  if(!po){R();const on=G&&G.type==='f'&&G.finder===me&&!G.win;$('findn').hidden=!on;if(on)$('findn').innerHTML='Find <b>'+G.target+'</b>';return}
+  show('game');
+  ['race','stop','four','hammer','zip','lights','shapes','darts','match','paint','chop','mole','tn','rev','ws','dtg','esg','ppg','grg','fmg','slg'].forEach(id=>{const e=$(id);if(e)e.hidden=true});
+  $('board').innerHTML='';drawn='';$('game').dataset.g='po';sbDraw();
+  const o=other(),asker=G.i%2?'g':'h',mineAsk=asker===me,done=G.stage==='done',over=!!G.win;
+  const sc=$('posc');if(!sc.firstChild)sc.innerHTML='<div><u></u><span></span></div><div class="same"><b></b><span>same answers</span></div><div><u></u><span></span></div>';
+  [[0,myName(),me],[2,oppName,o]].forEach(([n,name,p])=>{const d=sc.children[n];d.querySelector('u').textContent=name[0].toUpperCase();d.querySelector('span').textContent=name});
+  const b=sc.querySelector('b'),up=b.textContent!==''&&G.f.h>+b.textContent;b.textContent=G.f.h;if(up){b.classList.remove('up');void b.offsetWidth;b.classList.add('up')}
+  $('podots').innerHTML=Array.from({length:G.cfg.rounds},(_,n)=>'<i class="'+(n<G.i||over?'past':n===G.i?'now':'')+'"></i>').join('');
+  $('again').hidden=!over;$('poq').hidden=over;$('pob').hidden=over;
+  $('role').hidden=!over;
+  const key=G.m+'-'+G.i;
+  if(asked!==key){asked=key;$('pofx').innerHTML='';const q=$('poq');q.querySelector('span').textContent=Q((G.s+G.i)%1000);q.style.animation='none';void q.offsetWidth;q.style.animation=''}
+  [...$('pob').children].forEach(b=>b.classList.toggle('on',G.a[me]===b.dataset.v));
+  const hit=G.a.h===G.a.g;
+  $('poq').className=done?(hit?'yes':'no'):'';
+  [...$('pob').children].forEach(b=>{b.disabled=done;b.classList.toggle('picked',done&&(b.dataset.v===G.a.h||b.dataset.v===G.a.g))});
+  [...$('pob').children].forEach(b=>{const v=b.dataset.v,mine_=G.a[me]===v,theirs=G.a[o]===v;
+    b.dataset.who=done?(mine_&&theirs?'Both of you':mine_?'You':theirs?oppName:''):mine_?'Waiting for '+oppName:''});
+  if(done&&shown!==key){shown=key;sfx(hit?'point':'bad');
+    $('pofx').innerHTML='<b>'+(hit?'✓ Same':'✕ Different')+'</b>'+(hit?Array.from({length:9},(_,n)=>'<s style="left:'+(6+n*11)+'%;animation-delay:'+(n%4)*.12+'s">'+'💖'+'</s>').join(''):'')}
+  if(over){
+    holdAgain();
+    $('role').classList.add('winner');delete $('role').dataset.res;
+    $('role').textContent=G.f.h+' of '+G.cfg.rounds+' answers matched 💞';
+    if(shown!==key+'w'){shown=key+'w';sfx('win');shower('win')}
+  }else $('role').classList.remove('winner');
+};
+})();
+</script>
 </body>
 </html>
