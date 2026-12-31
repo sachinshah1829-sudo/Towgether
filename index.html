@@ -283,7 +283,7 @@ First to fill the grid wins.</p>
  <div id="zip" hidden><div id="ztimes"><div></div><div></div></div><svg id="zboard"></svg><button id="zclear">Clear path</button></div>
  <div id="lights" hidden><div id="rround"></div><div id="lamps"><i></i><i></i><i></i><i></i><i></i></div><button class="pri" id="rhold">Hold</button><table id="rtable"></table></div>
  <div id="darts" hidden><div id="dscore"><div></div><div></div></div><svg id="dboard" viewBox="-1.35 -1.35 2.7 2.7" role="img" aria-label="Dartboard"></svg><button class="pri" id="dthrow">Lock left-right</button></div>
- <div id="paint" hidden><div id="pscore"></div><canvas id="pcan" width="300" height="600" aria-label="Paint arena"></canvas></div>
+ <div id="paint" hidden><div id="pscore"></div><canvas id="pcan" width="300" height="450" aria-label="Paint arena"></canvas></div>
  <div id="match" hidden><div id="mscore"></div><div class="disc them" id="dthem"></div><div class="disc" id="dme"></div></div>
  <div id="shapes" hidden><div id="qtop"></div><div id="qgrid"></div><div id="qpick"></div></div>
  <div id="stop" hidden><div id="win"><div id="clock"></div><i></i><i></i></div><button class="pri" id="hit">Stop</button></div>
@@ -1064,15 +1064,16 @@ function renderMatch(){
 }
 
 function fitMatch(){
-  const a=$('dthem'),b=$('dme'),st=$('gstage'),f=$('gfit');if(!a.offsetParent||!st)return;
-  const rest=f.offsetHeight-a.offsetHeight-b.offsetHeight;
-  const w=Math.floor(Math.max(130,Math.min(400,$('match').clientWidth-12,(st.clientHeight-rest)/2)));
-  a.style.width=b.style.width=w+'px';
+  const a=$('dthem'),b=$('dme');if(!a.offsetParent)return;
+  const bar=$('tgReact'),next=bar&&bar.offsetParent?bar:$('exit').parentNode;
+  const spare=innerHeight-($('exit').parentNode.getBoundingClientRect().bottom+scrollY)-24;
+  const w=Math.max(130,Math.min(400,$('match').clientWidth-12,a.offsetWidth+spare/2));
+  a.style.width=b.style.width=Math.floor(w)+'px';
 }
 addEventListener('resize',fitMatch);
 
 /* ---------- paint battle ---------- */
-const PW=300,PH=600,CELL=10,PC={h:'#0f766e',g:'#b4457a'};
+const PW=300,PH=450,CELL=10,PC={h:'#0f766e',g:'#b4457a'};
 const pcan=$('pcan'),pctx=pcan.getContext('2d'),floor=document.createElement('canvas'),fctx=floor.getContext('2d');
 floor.width=PW;floor.height=PH;
 let pm=0,ps=null,praf=0;
@@ -1080,7 +1081,7 @@ function stopPaint(){cancelAnimationFrame(praf);praf=0;ps=null}
 function newPaint(){
   fctx.clearRect(0,0,PW,PH);
   const roll=(x,y)=>({x,y,tx:x,ty:y,big:0,fast:0});
-  ps={h:roll(150,550),g:roll(150,50),t:-3,cells:Array(PW/CELL*PH/CELL).fill(''),items:[],next:5,sent:0,segs:[],last:performance.now(),think:0,pct:{h:0,g:0}};
+  ps={h:roll(150,400),g:roll(150,50),t:-3,cells:Array(PW/CELL*PH/CELL).fill(''),items:[],next:5,sent:0,segs:[],last:performance.now(),think:0,pct:{h:0,g:0}};
 }
 const radius=p=>p.big>0?32:18;
 function stroke([p,x1,y1,x2,y2,r]){
@@ -1125,16 +1126,6 @@ function simulate(dt){
   });
   for(const p of ['h','g'])ps.pct[p]=Math.round(ps.cells.filter(c=>c===p).length/ps.cells.length*100);
 }
-function brush(c,x,y,r,col,d){
-  const box=(a,b,w,h,rad,fill)=>{c.beginPath();c.roundRect(a,b,w,h,rad);c.fillStyle=fill;c.fill();c.stroke()};
-  c.save();c.translate(x,y);c.scale(1,d);c.lineJoin=c.lineCap='round';c.strokeStyle='#12302e';c.lineWidth=2.5;
-  c.beginPath();c.moveTo(r,0);c.lineTo(r+7,0);c.lineTo(r+7,15);c.lineTo(0,19);c.lineTo(0,26);c.lineWidth=6;c.stroke();c.strokeStyle='#cfd8dc';c.lineWidth=2.5;c.stroke();c.strokeStyle='#12302e';
-  box(-5,25,10,22,5,'#e8a04c');
-  box(-r,-10,r*2,20,8,col);
-  c.fillStyle='#ffffff59';c.fillRect(-r+6,-6,r*2-12,4);
-  box(-r-2,-7,5,14,2,'#cfd8dc');box(r-3,-7,5,14,2,'#cfd8dc');
-  c.restore();
-}
 function drawPaint(){
   const c=pctx,flip=me==='g';
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,PW,PH);
@@ -1146,10 +1137,10 @@ function drawPaint(){
   for(const it of ps.items){c.fillStyle='#ffd54a';c.beginPath();c.arc(it.x,it.y,13,0,7);c.fill();c.stroke();text(it.k,it.x,it.y,16,'#12302e')}
   for(const p of ['h','g']){
     const q=ps[p],r=radius(q);
-    brush(c,q.x,q.y,r,PC[p],p==='h'?1:-1);
-    if(p===me)text('YOU',q.x,q.y+(p==='h'?-20:20),12,'#12302e');
+    c.fillStyle=PC[p];c.beginPath();c.rect(q.x-r,q.y-8,r*2,16);c.fill();c.stroke();
+    if(p===me)text('YOU',q.x,q.y+(flip?-20:20),12,'#12302e');
   }
-  if(ps.t<0)text(Math.ceil(-ps.t),PW/2,PH/2,72,'#12302e');
+  if(ps.t<0)text(Math.ceil(-ps.t),150,225,72,'#12302e');
 }
 function paintHud(){
   const o=other(),done=G.res[me]!=null,pct=done?G.res:ps.pct;
@@ -1245,8 +1236,8 @@ function makePeer(id){
     if(peer!==p)return;
     if(e.type==='peer-unavailable')say('Looking for the room… Check the code and ask the host to open their tab.');
     else if(e.type!=='unavailable-id')say('Network problem. Retrying…');
+    if(p.destroyed)setTimeout(()=>{if(peer===p)me==='h'?host(code):join(code)},2000);
   });
-  p.on('close',()=>setTimeout(()=>{if(peer===p)me==='h'?host(code):join(code)},2000));
   return p;
 }
 function host(c){
@@ -1299,7 +1290,10 @@ $('share').onclick=async()=>{
 $('again').onclick=()=>{newGame(G.cfg,G.type);mine.clear();drawn='';send();render()};
 let armed=0;
 document.querySelectorAll('.leave').forEach(b=>b.onclick=()=>{
-  reset();store.set('sa-room','');show('home');try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}});
+  if(b.id==='exit'){
+    if(!armed){b.textContent='Confirm?';armed=setTimeout(()=>{armed=0;b.textContent='Leave game'},2500);return}
+    clearTimeout(armed);armed=0;b.textContent='Leave game';
+  }reset();store.set('sa-room','');show('home');try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}});
 
 /* opening an invite link fills in the code */
 const invite=location.hash.slice(1).toUpperCase();
@@ -1351,7 +1345,6 @@ function closeAsk(){ask=null;clearTimeout(askTimer);$('tgAsk').hidden=true}
 function heard(d){
   if(!d||typeof d.from!=='string'||d.from.length!==8)return;
   const name=String(d.name||'Partner').slice(0,14),known=mate&&mate.code===d.from;
-  if(d.t==='pair'&&known){tell(d.from,{t:'paired'});return}
   if(d.t==='pair'||(d.t==='invite'&&known&&NAMES[d.kind]&&/^[A-Z2-9]{5}$/.test(d.room))){
     if(d.t==='invite'&&(said.has(d.room)||code===d.room&&peer))return;
     ask={...d,name};$('tgAsk').hidden=false;if(d.t==='invite')sfx('invite');else buzz(30);
@@ -1385,9 +1378,7 @@ function openLobby(){
     heard(d);
   }));
   p.on('disconnected',()=>setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect()},2000));
-  p.on('error',e=>{if(e.type==='peer-unavailable'&&wanted&&String(e.message).includes(wanted)){wanted='';say('Could not reach your partner. Check the code and ask them to open the game.')}});
-  /* the server can hold our ID for a while after a drop, so keep trying */
-  p.on('close',()=>setTimeout(()=>{if(lobby===p)openLobby()},5000));
+  p.on('error',e=>{if(e.type!=='peer-unavailable'&&p.destroyed)setTimeout(openLobby,5000)});
 }
 
 /* ---------- sound effects, made in the browser ---------- */
@@ -1638,12 +1629,6 @@ function presence(){
   who.classList.add('who');who.classList.toggle('up',up);
   if(who.title!==t){who.title=t;who.setAttribute('aria-label','Paired with '+mate.name+', '+t)}
 }
-function revive(){
-  if(document.hidden)return;
-  if(lobby&&!lobby.destroyed&&lobby.disconnected)lobby.reconnect();
-  beat?.close();beat=null;ping();
-}
-document.addEventListener('visibilitychange',revive);addEventListener('online',revive);addEventListener('pageshow',revive);
 addEventListener('pagehide',()=>{if(beat?.open)beat.send({t:'gone',from:myPair})});
 setInterval(ping,4000);setInterval(presence,500);presence();
 </script>
@@ -2656,8 +2641,7 @@ function dtCall(text,color){const el=$('dtcall');el.textContent=text;el.style.bo
 function dtStart(){
   dtStop();
   const r=dtRun={key:G.m+'-'+G.i,m:G.m,i:G.i,random:rng(G.seed),n:0,bad:-1,tapped:false,out:null};
-  let c=G.i?3:0;
-  if(!c){dtCall('Get ready…');dtTimer=setTimeout(function wait(){if(!dtLive(r))return;if(!$('pop').hidden&&$('pop').classList.contains('count'))dtTimer=setTimeout(wait,100);else dtNext(r)},200);return}
+  let c=3;
   (function count(){
     if(!dtLive(r))return;
     if(c){dtCall('Get ready… '+c--);dtTimer=setTimeout(count,700)}else dtNext(r);
@@ -3350,8 +3334,7 @@ const x21Render=render;render=function(){
   sbDraw();
   const over=!!G.win,mine_=G.turn===me,l=G.last;
   $('x21l').textContent=l?(l.p===me?'You':oppName)+' said '+Array.from({length:l.to-l.from+1},(_,i)=>l.from+i).join(', '):'Say up to 3 numbers';
-  if(G.win)$('x21l').innerHTML='<b></b><br>'+(G.c===20?'':'21 was said. ')+'<span></span>';
-  if(G.win){const x=$('x21l');x.querySelector('b').textContent=G.win===me?'🏆 You win!':'🏆 '+oppName+' wins!';x.querySelector('span').textContent=G.c===20?(G.win===me?oppName+' is':'You are')+' left with 💣 21':''}
+  if(G.win&&G.c===20)$('x21l').textContent=(G.win===me?oppName+' is':'You are')+' left with 💣 21';
   $('x21n').textContent=G.c;
   $('x21d').style.background='conic-gradient('+(G.c<15?'#2fbf8f':G.c<18?'#ffb547':'#e0334c')+' '+G.c/21*360+'deg,#ffffff1a 0)';
   $('x21t').innerHTML='';
@@ -3976,7 +3959,7 @@ $('board').insertAdjacentHTML('beforebegin',`<div id="wrg" hidden><style>
 #wrs .dot{animation:wrd 1.1s ease-in-out infinite alternate}@keyframes wrd{to{opacity:.35}}
 #wra{display:flex;justify-content:center;gap:8px;min-height:48px;margin:8px 0}
 #wra button{min-width:96px;margin:0}
-</style><div class="wrp" id="wr0"></div><svg id="wrs" preserveAspectRatio="none" viewBox="-3 -3 116.8 116.8" role="img" aria-label="Wall Race board"></svg><div class="wrp" id="wr1"></div><div id="wra"></div></div>`);
+</style><div class="wrp" id="wr0"></div><svg id="wrs" viewBox="-3 -3 116.8 116.8" role="img" aria-label="Wall Race board"></svg><div class="wrp" id="wr1"></div><div id="wra"></div></div>`);
 let wrDraft=null,wrSeen='',wrWait=0,wrTimer=0;
 const WP=12.6,wrCol=p=>p===me?'#14b8a6':'#f0603a';
 const wrBlocked=(w,a,b)=>w.some(x=>a[1]===b[1]
@@ -4048,7 +4031,7 @@ function wrDraw(){
   svg.querySelector('.base').innerHTML=base;
   svg.querySelector('.walls').innerHTML=G.walls.map(x=>wrWall(x,wrCol(x.p))).join('')+(wrDraft?wrWall(wrDraft,wrFits(wrDraft)?'#ffd166':'#ff3b3b','opacity=".9"'):'');
   svg.querySelector('.dots').innerHTML=mineTurn&&!wrDraft?wrMoves(me).map(([r,c])=>`<circle class="dot" cx="${c*WP+5}" cy="${wrRow(r)*WP+5}" r="2.2" fill="#ffd166"/>`).join(''):'';
-  svg.querySelectorAll('.pawn').forEach(e=>{const p=e.dataset.p,[r,c]=G.at[p];e.firstChild.setAttribute('fill',wrCol(p));e.style.transform=`translate(${c*WP+5}px,${wrRow(r)*WP+5}px) scaleY(var(--sq,1))`});
+  svg.querySelectorAll('.pawn').forEach(e=>{const p=e.dataset.p,[r,c]=G.at[p];e.firstChild.setAttribute('fill',wrCol(p));e.style.transform=`translate(${c*WP+5}px,${wrRow(r)*WP+5}px)`});
   [[other(),oppName],[me,'You']].forEach(([p,name],i)=>{
     const el=$('wr'+i);el.style.setProperty('--c',wrCol(p));el.classList.toggle('on',!G.win&&G.turn===p);
     el.innerHTML='<span></span><b>'+Array.from({length:G.cfg.walls},(_,k)=>`<i class="${k<G.left[p]?'':'used'}"></i>`).join('')+'</b>';
@@ -4448,7 +4431,7 @@ function dmShow(){
   if(s==='quiz')return dmQuiz();
   dmBar(0);$('dma').innerHTML='';$('dmsay').textContent='';
   if(watch){$('dmtop').textContent=oppName+' goes first';if(l.turn!==me&&G.res[me])$('dmtop').textContent='Now '+oppName+'’s turn';if(bot)$('dmsay').textContent='Bot is playing…';else dmGrid(-1);return}
-  if(s==='ready'){$('dmtop').textContent=dmWords().length+' words, '+G.cfg.sec+'s each';dmBtn('Start drawing',()=>{if(dmLive(l)){l.stage='draw';dmShow()}},'pri wide');return}
+  if(s==='ready'){$('dmtop').textContent=dmWords().length+' words, '+G.cfg.sec+'s each';dmBtn('Start drawing',()=>{countdown();dmTimer=setTimeout(()=>{if(dmLive(l)){l.stage='draw';dmShow()}},3000)},'pri wide');return}
   dmGrid(-1);
   $('dmtop').textContent=over?`You ${G.res[me].ok} – ${G.res[other()].ok} ${oppName}`:'You got '+l.ok+'/'+dmWords().length;
 }
@@ -4673,13 +4656,14 @@ function ttPaint(){
     g.globalAlpha=1;
   }
   circle(b.x,b.y,r,'#000');circle(b.x,b.y,r*.62,'#fff');
+  if(!b.vy&&!G.win){g.fillStyle='#111';g.textAlign='center';g.font='700 17px "Courier Prime","Courier New",Courier,monospace';g.fillText(G.srv===me?'Swipe into the ball to serve':oppName+' serves',TT.w/2,G.srv===me?TT.h-10:20)}
 }
 function ttLoop(t){
   if(!tt)return;
   if(!G||G.type!=='tt'||!$('game').classList.contains('on')){tt.run=false;return}
   tt.acc+=tt.t?Math.min(100,t-tt.t):16.7;tt.t=t;
   /* a short breather after each point */
-  while(tt.acc>=16.6){tt.acc-=16.6;if(!$('pop').hidden&&$('pop').classList.contains('count'))continue;if(tt.pause)tt.pause--;else ttStep()}
+  while(tt.acc>=16.6){tt.acc-=16.6;if(tt.pause)tt.pause--;else ttStep()}
   if(!bot&&t-tt.sent>33){tt.sent=t;ttSend({k:'pad',x:tt.pad.x,y:tt.pad.y})}
   ttPaint();requestAnimationFrame(ttLoop);
 }
@@ -5282,8 +5266,8 @@ function apply(){
   bFav.disabled=!ids.some(i=>!fav.includes(i));bUnfav.disabled=!ids.some(i=>fav.includes(i));
   bHide.disabled=!ids.some(i=>!hid.includes(i));bShow.disabled=!ids.some(i=>hid.includes(i));
 }
-function menu(c,quiet){
-  held=true;clearTimeout(timer);if(!quiet)navigator.vibrate?.(25);$('cardMenu')?.remove();
+function menu(c){
+  held=true;clearTimeout(timer);navigator.vibrate?.(25);$('cardMenu')?.remove();
   const m=document.createElement('div');m.id='cardMenu';m.innerHTML='<div><b></b></div>';
   m.querySelector('b').textContent=c.querySelector('b').textContent;
   const add=(t,f)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>{m.remove();held=false;f?.();apply()};m.firstChild.append(b)};
@@ -5297,7 +5281,7 @@ function menu(c,quiet){
   m.onclick=e=>{if(e.target===m){m.remove();held=false}};
   document.body.append(m);
 }
-box.addEventListener('pointerdown',e=>{const c=e.target.closest('.card');held=false;clearTimeout(timer);touch=e.pointerType!=='mouse';if(!c||picking||!e.isPrimary)return;x=e.clientX;y=e.clientY;timer=setTimeout(()=>menu(c),550)});
+box.addEventListener('pointerdown',e=>{const c=e.target.closest('.card');held=false;clearTimeout(timer);touch=e.pointerType!=='mouse';if(!c||picking||!e.isPrimary)return;x=e.clientX;y=e.clientY;timer=setTimeout(()=>menu(c),800)});
 box.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>6)clearTimeout(timer)});
 /* a scroll or a second finger means this was not a hold */
 addEventListener('scroll',()=>clearTimeout(timer),{capture:true,passive:true});
@@ -5306,7 +5290,7 @@ addEventListener('pointerdown',e=>{if(!e.isPrimary)clearTimeout(timer)},true);
 /* the finger lifting after a hold must not open the game */
 box.addEventListener('click',e=>{const c=picking&&e.target.closest('.card');if(c){e.stopPropagation();e.preventDefault();sel.has(c.id)?sel.delete(c.id):sel.add(c.id);apply();return}
   if(held){held=false;e.stopPropagation();e.preventDefault()}},true);
-box.addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(!c)return;e.preventDefault();if(!picking&&!$('cardMenu'))menu(c,touch)});
+box.addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(!c)return;e.preventDefault();if(!touch&&!picking&&!$('cardMenu'))menu(c)});
 const hf=document.createElement('button');hf.type='button';hf.id='heroFav';$('hero').append(hf);
 const favId=()=>ART[kind]?.[0];
 const icon=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
@@ -5509,277 +5493,5 @@ document.querySelectorAll('.cards .card').forEach(c=>{const s=c.querySelector('s
 let cdSeen=null;const cdRender=render;render=function(){cdRender();
   if(G&&!G.done&&G.m!==cdSeen){cdSeen=G.m;if(G.type!=='es')countdown()}};
 </script>
-<style>
-/* ---------- one-screen layout: only Home scrolls ---------- */
-html:has(:is(#setup,#room,#game).on),body:has(:is(#setup,#room,#game).on){height:100vh;height:100dvh;min-height:0;overflow:hidden;overscroll-behavior:none}
-body:has(:is(#setup,#room,#game).on){box-sizing:border-box;padding:0 0 env(safe-area-inset-bottom,0px)!important}
-body:has(:is(#setup,#room,#game).on) main{box-sizing:border-box;height:100%;display:flex;flex-direction:column;padding:8px!important}
-#setup.on,#room.on{flex:none;transform-origin:top center}
-#setup.on{min-height:100%!important}
-#setup #hero{flex:1 1 90px;min-height:80px}
-#setup #custom[open]{position:fixed;left:8px;right:8px;bottom:8px;z-index:20;max-height:75dvh;overflow-y:auto;background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:12px}
-#game.on{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-#gstage{flex:1;min-height:0;overflow:hidden;margin-top:48px}
-#gfit{display:flow-root;transform-origin:top center}
-#game #exit{position:absolute;top:0;left:0;width:44px;height:44px;min-height:44px;min-width:0;margin:0;padding:0;font-size:0;border-radius:50%}
-#game #exit::after{content:"✕";font-size:1.2rem}
-#game #tgS{position:absolute!important;top:0!important;right:0!important;left:auto!important;margin:0!important}
-#game .row{margin:6px 0 0!important;flex:none}
-#game #again{flex:1;min-height:52px}
-#game #tgDock{position:relative;justify-content:space-between;flex:none;margin:6px 0 0!important}
-#game #tgReact{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:8;justify-content:center;background:var(--panel);border:2px solid var(--line);border-radius:28px;padding:4px}
-#game #tgDock.open #tgReact:not([hidden]){display:flex}
-#rxb{width:52px;height:52px;min-width:52px;padding:0;border-radius:50%;font-size:1.5rem}
-#tgDock:has(#tgReact[hidden]) #rxb{display:none}
-</style>
-<script>
-(()=>{
-const game=$('game'),dk=$('tgDock'),row=$('exit').parentNode;
-const stage=document.createElement('div'),inner=document.createElement('div');
-stage.id='gstage';inner.id='gfit';stage.append(inner);
-$('exit').setAttribute('aria-label','Leave game');
-const gather=()=>[...game.children].forEach(el=>{if(el!==stage&&el!==dk&&el!==row&&el.id!=='tgS'&&el.id!=='role')inner.append(el)});
-gather();game.prepend(stage);game.prepend($('role'));
-new MutationObserver(gather).observe(game,{childList:true});
-function fit(){
-  if(game.classList.contains('on')){
-    const h=inner.offsetHeight,s=h?Math.min(1,stage.clientHeight/h):1;
-    inner.style.transform=s<1?`scale(${s})`:'';
-  }
-  const about=$('about'),more=$('more'),su=$('setup');
-  if(more&&su.classList.contains('on')){
-    about.classList.remove('clamp');more.hidden=true;su.style.transform='';
-    const m=su.parentNode,c=getComputedStyle(m);
-    if(su.offsetHeight>m.clientHeight-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom)+1){about.classList.add('clamp');more.hidden=false}
-  }
-  for(const sec of [$('setup'),$('room')]){
-    if(!sec.classList.contains('on'))continue;
-    const s=Math.min(1,(sec.parentNode.clientHeight-parseFloat(getComputedStyle(sec.parentNode).paddingTop)-parseFloat(getComputedStyle(sec.parentNode).paddingBottom))/sec.offsetHeight);
-    sec.style.transform=s<1?`scale(${s})`:'';
-  }
-}
-const later=()=>requestAnimationFrame(fit);
-const ro=new ResizeObserver(later);
-[stage,inner,$('setup'),$('room')].forEach(el=>ro.observe(el));
-const mo=new MutationObserver(()=>{scrollTo(0,0);later()});
-[game,$('setup'),$('room')].forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class','data-g']}));
-addEventListener('resize',later);
-})();
-</script>
-<style>
-#gstage{margin-top:52px}
-#game #role{position:absolute;top:0;left:52px;right:52px;min-height:44px;margin:0!important;display:flex;align-items:center;justify-content:center;text-align:center;font-size:.9rem;line-height:1.2}
-#game #role.winner{font-size:1.15rem;padding:4px 8px}
-#game #role[hidden]{display:none}
-#game:is([data-g=h],[data-g=c],[data-g=d],[data-g=r],[data-g=z],[data-g=q],[data-g=p],[data-g=m],[data-g=k],[data-g=w]) #role:not(.winner){display:none}
-#game #exit{touch-action:none;-webkit-touch-callout:none;transition:box-shadow .7s linear;overflow:visible}
-#game #exit.holding{box-shadow:0 0 0 6px #e5484d}
-#exit.hint::before{content:"Hold to leave";position:absolute;top:50px;left:0;white-space:nowrap;font-size:.8rem;background:#000c;color:#fff;padding:4px 8px;border-radius:8px;z-index:20}
-#setup #hero{flex:none!important;height:200px}
-#setup #about{white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#setup #more{display:block;margin:0 auto;min-height:36px;background:none;border:0;color:var(--acc);text-decoration:underline}
-#aboutbox{width:min(90vw,420px);max-height:80dvh;margin:auto;padding:20px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--ivory);white-space:pre-line}
-#aboutbox::backdrop{background:#000a}
-#setup #custom[open]{position:static;max-height:none;overflow:visible;background:none;border:0;padding:0}
-#setup:has(#custom[open]) :is(#about,#more){display:none}
-#setup:has(#custom[open]) .row.stack:has(#create){display:none}
-</style>
-<script>
-(()=>{
-const about=$('about'),more=document.createElement('button'),box=document.createElement('dialog');
-more.id='more';more.type='button';more.textContent='Read more';about.after(more);
-box.id='aboutbox';const text=document.createElement('p'),ok=document.createElement('button');
-ok.type='button';ok.textContent='Close';ok.onclick=()=>box.close();box.append(text,ok);document.body.append(box);
-more.onclick=()=>{text.textContent=about.textContent;box.showModal()};
-})();
-</script>
-<style>
-body:has(#setup.on) main{padding:24px 16px 12px!important}
-#setup.on{min-height:100%!important}
-#setup #about:not(.clamp){display:block;-webkit-line-clamp:unset;overflow:visible}
-#setup #more[hidden]{display:none}
-#setup:has(#custom[open]) :is(#about,#more){display:none}
-</style>
-<script>
-(()=>{
-const box=$('aboutbox');
-box.addEventListener('click',e=>{const r=box.getBoundingClientRect();
-  if(e.detail&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))box.close()});
-new MutationObserver(()=>dispatchEvent(new Event('resize'))).observe($('about'),{childList:true});
-})();
-</script>
-<style>
-#game #tgDock{gap:6px}
-#game #tgDock #tgReact:not([hidden]){display:flex;position:static;flex:1;min-width:0;gap:4px;background:none;border:0;padding:0}
-#game #tgDock #tgReact button{flex:1;min-width:0;max-width:none;height:52px;min-height:52px;padding:0;font-size:1.5rem;border-radius:50%}
-#game #tgDock #tgFab{margin-left:auto!important}
-</style>
-<style>
-#game #pcan{width:min(100%,calc((100dvh - 150px)/2))!important;margin:2px auto!important;box-shadow:0 6px 20px #0006}
-body:has(#game.on #match:not([hidden])){background:linear-gradient(#e56ba0 0 calc(var(--split,50%) - 4px),#12302e 0 calc(var(--split,50%) + 4px),#14a08f 0)!important}
-#game #match .disc{border:5px solid #111;box-sizing:border-box;background:#fff;box-shadow:0 0 0 8px #0003,0 12px 24px #0005!important}
-#game #match .disc button{font-size:18cqw;filter:drop-shadow(2px 0 0 #111) drop-shadow(-2px 0 0 #111) drop-shadow(0 2px 0 #111) drop-shadow(0 -2px 0 #111)}
-#game #match .disc button:nth-child(3n){font-size:21cqw}
-#game #match .disc button:nth-child(3n+1){font-size:16cqw}
-#game #exit,#game #tgS{top:0!important;width:44px!important;height:44px!important;min-height:44px!important;margin:0!important;transform:none!important;box-sizing:border-box;box-shadow:none}
-</style>
-<script>
-(()=>{
-const split=()=>{const a=$('dthem'),b=$('dme');if(!a.offsetParent)return;
-  document.body.style.setProperty('--split',(a.getBoundingClientRect().bottom+b.getBoundingClientRect().top)/2+'px')};
-setInterval(split,200);
-})();
-</script>
-<style>
-/* paint: scores sit between ✕ and sound so the arena gets the whole screen */
-#game[data-g=p] #gstage{margin-top:0}
-#game[data-g=p] #gfit #sb{height:48px;min-height:0;margin:0 52px 4px;gap:6px;align-items:stretch}
-#game[data-g=p] #sb>div{height:48px;min-height:0;padding:2px 4px;overflow:hidden;line-height:1.15}
-#game[data-g=p] #sb>div *{margin:0;font-size:.8rem!important;line-height:1.15}
-#game[data-g=p] #sb>div :is(.bar,em){display:none}
-#game[data-g=p] #sb>span{width:44px;height:44px;min-width:44px;font-size:.9rem;align-self:center}
-#game[data-g=p] #gfit #paint{margin:0}
-#game[data-g=p] #pcan{width:min(100%,calc((100dvh - 80px)/2))!important;max-width:none!important;margin:0 auto!important;box-sizing:border-box}
-#game[data-g=p] .row:has(#again[hidden]){margin:0!important}
-#game[data-g=p] #tgDock:has(#tgReact[hidden]):has(#tgFab[hidden]){display:none}
-</style>
-<style>
-/* spot the match: two equal halves, score tab on the divider */
-body:has(#game.on #match:not([hidden])){background:linear-gradient(#e56ba0 0 calc(50% - 4px),#12302e 0 calc(50% + 4px),#14a08f 0)!important}
-#game:has(#match:not([hidden])) #gfit{transform:none!important}
-#game:has(#match:not([hidden])) #sb{display:none!important}
-#game:has(#match:not([hidden])) .disc{--d:min(92vw,calc(50dvh - 88px));--c:calc(25dvh + 26px);position:fixed!important;width:var(--d)!important;height:var(--d);left:calc(50% - var(--d)/2);margin:0!important}
-#game:has(#match:not([hidden])) #dthem{top:calc(var(--c) - var(--d)/2)}
-#game:has(#match:not([hidden])) #dme{top:calc(100dvh - var(--c) - var(--d)/2)}
-#game:has(#match:not([hidden])):has(#tgDock #tgReact:not([hidden])) .disc{--d:min(92vw,calc(50dvh - 180px))}
-#mtab{position:fixed;left:0;top:50%;translate:0 -50%;z-index:3;width:46px;padding:10px 0;border-radius:0 30px 30px 0;background:#fff;box-shadow:0 3px 10px #0005;display:flex;flex-direction:column;align-items:center;gap:2px}
-#mtab b,#mtab small{display:block;rotate:-90deg;line-height:1;width:30px;height:30px;text-align:center;align-content:center}
-#mtab b{font-size:1.6rem}#mtab small{font-size:.7rem;color:#555}
-#mtab b:first-child{color:#c2417a}#mtab b:last-child{color:#0f766e}
-#mtab[hidden]{display:none}
-</style>
-<script>
-(()=>{
-const tab=document.createElement('div');tab.id='mtab';tab.hidden=true;tab.innerHTML='<b></b><small></small><b></b>';document.body.append(tab);
-const [them,goal,mine]=tab.children;
-const num=e=>(e?.textContent.match(/\d+/g)||['0']).pop();
-setInterval(()=>{
-  const sb=$('gfit').querySelector('#sb'),paint=$('game').dataset.g==='p',on=$('game').classList.contains('on')&&(paint||!$('match').hidden)&&sb&&sb.children.length>2;
-  tab.hidden=!on;if(!on)return;
-  const k=sb.children,score=d=>num(d.querySelector('b,strong')||d);
-  mine.textContent=score(k[0]);them.textContent=score(k[k.length-1]);goal.textContent=paint?k[1].textContent.trim():'to '+num(k[1]);tab.classList.toggle('pc',paint);
-},200);
-})();
-</script>
-<style>
-/* match: each circle sits in the exact centre of its half; --t and --b reserve room after a round */
-body:has(#game.on #match:not([hidden])){--t:0px;--b:0px}
-body:has(#game.on #match:not([hidden])):has(#again:not([hidden])){--t:52px;--b:68px}
-body:has(#game.on #match:not([hidden])):has(#again:not([hidden])):has(#tgReact:not([hidden])){--b:126px}
-body:has(#game.on #match:not([hidden])){--h:calc((100dvh - var(--t) - var(--b)) / 2);background:linear-gradient(#e56ba0 0 calc(var(--t) + var(--h) - 4px),#12302e 0 calc(var(--t) + var(--h) + 4px),#14a08f 0)!important}
-#game:has(#match:not([hidden])) .disc{--d:min(92vw,calc(var(--h) - 36px))!important}
-#game:has(#match:not([hidden])) #dthem{top:calc(var(--t) + var(--h)/2 - var(--d)/2)}
-#game:has(#match:not([hidden])) #dme{top:calc(var(--t) + var(--h)*1.5 - var(--d)/2)}
-body:has(#game.on #match:not([hidden])) #mtab{top:calc(var(--t) + var(--h))}
-/* paint: top bar for the win message, scores on their own row, arena a little smaller */
-#game[data-g=p] #gstage{margin-top:52px}
-#game[data-g=p] #gfit #sb{margin:0 0 6px}
-#game[data-g=p] #pcan{width:min(100%,calc((100dvh - 190px)/2))!important}
-</style>
-<style>
-/* match: smaller circles, clear of the divider */
-#game:has(#match:not([hidden])) .disc{--d:min(84vw,calc(var(--h) - 72px))!important}
-/* paint: full screen while playing, makes room for the message and Play again at the end */
-body:has(#game.on[data-g=p]){--t:0px;--b:0px}
-body:has(#game.on[data-g=p]):has(#again:not([hidden])){--t:60px;--b:68px}
-body:has(#game.on[data-g=p]):has(#again:not([hidden])):has(#tgReact:not([hidden])){--b:126px}
-#game[data-g=p] #gfit{transform:none!important}
-#game[data-g=p] #gfit #sb{display:none!important}
-#game[data-g=p] #pcan{--w:min(100vw,calc((100dvh - var(--t) - var(--b))/2));position:fixed;width:var(--w)!important;max-width:none!important;left:calc(50% - var(--w)/2);top:calc(var(--t) + (100dvh - var(--t) - var(--b) - var(--w)*2)/2);margin:0!important;border:0;border-radius:12px;box-shadow:none}
-#game[data-g=p] :is(#exit,#tgS,#role){z-index:4}
-#mtab{pointer-events:none}
-#mtab.pc b{font-size:1rem}
-</style>
-<style>
-/* paint: the whole screen is the white floor while playing */
-body:has(#game.on[data-g=p]):not(:has(#again:not([hidden]))){background:#f4fbfa!important}
-#game[data-g=p] #pcan{border-radius:0}
-/* other games: spare height is filled or shared above and below */
-#gstage{display:flex;flex-direction:column}
-#gfit{flex:none;width:100%;margin:auto 0}
-</style>
-<style>
-body:has(#game.on:is([data-g=k],[data-g=tug])) main{padding-left:2px!important;padding-right:2px!important}
-body:has(#game.on:is([data-g=k],[data-g=tug])) #game :is(#exit){left:6px!important}
-body:has(#game.on:is([data-g=k],[data-g=tug])) #game #tgS{right:6px!important}
-#game #mole canvas{margin-left:0!important;margin-right:0!important}
-</style>
-<style>
-#game #mole,#game #mole *{padding-left:0!important;padding-right:0!important;border-left-width:0!important;border-right-width:0!important}
-</style>
-<style>
-#game #mole canvas{max-width:none!important;width:100%!important;margin-top:8px!important}
-</style>
-<style>
-/* full-screen pass: paint floor reaches every edge */
-#game[data-g=p]:not(:has(#again:not([hidden]))) #paint::before{content:"";position:fixed;inset:0;background:#f4fbfa}
-#game[data-g=p] #pcan{z-index:1}
-@media (max-aspect-ratio:5/9){
-#game[data-g=p]:not(:has(#again:not([hidden]))) #pcan{width:100vw!important;height:100dvh;left:0;top:0;border-radius:0}
-}
-#game[data-g=p]:has(#again:not([hidden])) #paint::before{content:"";position:fixed;left:8px;right:8px;top:var(--t);bottom:var(--b);background:#f4fbfa;border-radius:12px}
-/* mole and dice tug: edge to edge */
-body:has(#game.on:is([data-g=k],[data-g=tug])) main{padding-left:0!important;padding-right:0!important;padding-bottom:0!important}
-#game #mole canvas{border-radius:14px 14px 0 0;margin-bottom:0!important}
-#game #tugb{width:100%!important;max-width:none!important;border-radius:18px;margin:0 auto}
-#game #tugg .tugrow{margin:8px auto}
-/* ping pong after the match: the floor colour fills the whole play area */
-#game #ttg:not(.full){width:100%!important;max-width:none;background:#fecb70;border-radius:22px;padding-top:8px}
-#game #ttg:not(.full) #ttc{aspect-ratio:auto;object-fit:contain;height:calc(100dvh - 240px)}
-</style>
-<script>
-(()=>{
-/* boxes that take up whatever height is left; several in one game share it (rows = how many sit on top of each other) */
-const grow={f:['#board'],t:['#hit'],r:['#rtable'],wr:['#wrs'],h:['#hammer svg'],q:['#qpick button',2],w:['#chop canvas'],k:['#mole canvas'],tug:['#tugb'],
-  cc:['#ccr ol'],nd:['#ndl'],sl:['#slcard'],fm:['#fmcard'],pour:['#pstage'],dt:['#dtpad button',2],pp:['#ppcard'],pza:['#pizg'],tt:['#game #ttg:not(.full) #ttc']};
-let changed=[],last='';
-const undo=()=>{changed.forEach(el=>['height','min-height','max-height'].forEach(p=>el.style.removeProperty(p)));changed=[]};
-function fill(){
-  const g=$('game');if(!g.classList.contains('on'))return;
-  const st=$('gstage'),f=$('gfit'),k=g.dataset.g,key=k+st.clientHeight+'x'+st.clientWidth;
-  if(key!==last||f.offsetHeight>st.clientHeight+2){undo();last=key}
-  const rule=grow[k];if(!rule)return;
-  const els=[...document.querySelectorAll(rule[0])].filter(e=>e.getBoundingClientRect().height);
-  const free=st.clientHeight-f.offsetHeight;
-  if(!els.length||(free<6&&!(k==='k'&&free<-2)))return;
-  let add=Math.floor((free-2)/(rule[1]||1));
-  if(k==='wr'){add=Math.min(add,Math.floor(els[0].clientWidth*1.35-els[0].getBoundingClientRect().height));if(add<1)return}
-  const sizes=els.map(e=>e.getBoundingClientRect().height);
-  els.forEach((el,i)=>{
-    const h=sizes[i]+add+'px';
-    el.style.setProperty('max-height','none','important');
-    el.style.setProperty('min-height',h,'important');
-    el.style.setProperty('height',h,'important');
-    if(!changed.includes(el))changed.push(el);
-  });
-}
-setInterval(()=>{fill();const w=$('wrs'),b=w&&w.getBoundingClientRect();if(b&&b.height)w.style.setProperty('--sq',b.width/b.height)},300);
-})();
-</script>
-<style>
-/* ping pong: the usual close and sound buttons sit over the table */
-#ttg.full #ttx{display:none!important}
-#game[data-g=tt]:has(#ttg.full) :is(#exit,#tgS){z-index:7}
-/* race start: smaller button, roomier table */
-#game #rhold{min-height:96px;height:96px}
-#game #rtable{font-size:1.2rem}
-/* biggest shape: two answers per row */
-#game #qpick{grid-template-columns:1fr 1fr}
-/* wall race: edge to edge and taller */
-body:has(#game.on[data-g=wr]) main{padding-left:2px!important;padding-right:2px!important}
-#game #wrs{width:100%!important;max-width:none!important;min-width:0}
-#wrs .dot{transform-box:fill-box;transform-origin:center;transform:scaleY(var(--sq,1))}
-</style>
-<style>#x21l b{display:inline-block;font-size:2rem;color:#ffd166;margin-bottom:6px}</style>
 </body>
 </html>
